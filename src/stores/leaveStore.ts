@@ -1,0 +1,77 @@
+import { create } from 'zustand';
+import { useMemo } from 'react';
+import { getRepositories } from '@/data';
+import { validateLeaveDraft, type Leave, type LeaveDraft, type WorkCalendar } from '@/domain/workCalendar';
+import { useSettingsStore } from './settingsStore';
+
+interface LeaveState {
+  leaves: Leave[];
+  loaded: boolean;
+  error: string | null;
+  load: () => Promise<void>;
+  clearError: () => void;
+  addLeave: (draft: LeaveDraft) => Promise<Leave | null>;
+  updateLeave: (id: string, draft: LeaveDraft) => Promise<boolean>;
+  removeLeave: (id: string) => Promise<void>;
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const clean = (draft: LeaveDraft): LeaveDraft => ({ ...draft, note: draft.note.trim() });
+
+export const useLeaveStore = create<LeaveState>((set, get) => {
+  const mutate = async <T>(work: () => Promise<T>): Promise<T | null> => {
+    try {
+      const result = await work();
+      await get().load();
+      set({ error: null });
+      return result;
+    } catch (error) {
+      set({ error: message(error) });
+      return null;
+    }
+  };
+
+  const check = (draft: LeaveDraft) => {
+    const problems = validateLeaveDraft(draft);
+    if (problems.length > 0) set({ error: problems.join(' ') });
+    return problems.length === 0;
+  };
+
+  return {
+    leaves: [],
+    loaded: false,
+    error: null,
+
+    async load() {
+      try {
+        const { leaves } = await getRepositories();
+        set({ leaves: await leaves.list(), loaded: true });
+      } catch (error) {
+        set({ error: message(error) });
+      }
+    },
+
+    clearError: () => set({ error: null }),
+
+    async addLeave(draft) {
+      if (!check(draft)) return null;
+      return mutate(async () => (await getRepositories()).leaves.create(clean(draft)));
+    },
+
+    async updateLeave(id, draft) {
+      if (!check(draft)) return false;
+      return (await mutate(async () => (await getRepositories()).leaves.update(id, clean(draft)))) !== null;
+    },
+
+    async removeLeave(id) {
+      await mutate(async () => (await getRepositories()).leaves.remove(id));
+    },
+  };
+});
+
+/** Working days and leaves, for marking days off and holding notifications. */
+export function useWorkCalendar(): WorkCalendar {
+  const leaves = useLeaveStore((s) => s.leaves);
+  const workingDays = useSettingsStore((s) => s.workingDays);
+  return useMemo(() => ({ workingDays, leaves }), [workingDays, leaves]);
+}

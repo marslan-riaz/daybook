@@ -1,0 +1,234 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 2/3, seed personal-daily-planner-dashboard-586d·d357f6d0·2026-11-30·r0) · redesign: full
+ * nav: kept (the project's sidebar shell) · signature: yesterday's note handed over on a cotton sheet beside today's count · states: loading, empty, error, full
+ * axes: light/grotesk-sans/warm · posture: restrained · modes: light+dark · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the shell sidebar never collapses under 60rem; the window's 960px minimum keeps it out of reach, listed for the owner */
+/* Hallmark · reworded "Upcoming reminders 2 due" to "Upcoming reminders" with the due count beside the heading · 38iii names a status set apart inside a head */
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@font-face {
+  font-family: 'General Sans';
+  src: url('./assets/fonts/general-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('./assets/fonts/general-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('./assets/fonts/general-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./assets/fonts/geist-mono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Design tokens (Coral). Every colour and face in the app comes from here;
+   components use the Tailwind names declared in @theme below (bg-panel, text-muted, ...).
+
+   Surfaces, from back to front: bg (paper) < side (sidebar, board columns)
+   < panel (cotton cards) < raised (hover, nested blocks). In dark mode each
+   step is lighter so stacked content stays readable.
+
+   accent  = the primary action and selection outline (ink on paper; paper on dark)
+   signal  = coral, spent only on focus and the settled state (done) */
+:root {
+  color-scheme: light;
+  --bg: oklch(96.6% 0.006 55);
+  --side: oklch(94.2% 0.008 58);
+  --panel: oklch(98.8% 0.0045 80);
+  --raised: oklch(97.4% 0.006 62);
+  --line: oklch(88% 0.009 55);
+  --line-strong: oklch(81% 0.011 55);
+  --text: oklch(21% 0.012 38);
+  --muted: oklch(46% 0.013 45);
+  --accent: oklch(22% 0.011 40);
+  --accent-hover: oklch(31% 0.013 40);
+  --on-accent: oklch(96.5% 0.006 70);
+  --soft: oklch(91.8% 0.01 55);
+  --atext: oklch(26% 0.013 40);
+  --signal: oklch(70% 0.135 32);
+  --signal-ink: oklch(50% 0.16 30);
+  --focus: oklch(54% 0.17 30);
+  --urg: oklch(50% 0.17 27);
+  --urg-bg: oklch(95% 0.03 27);
+  --high: oklch(51% 0.13 55);
+  --high-bg: oklch(95% 0.035 70);
+  --med: oklch(48% 0.15 262);
+  --med-bg: oklch(95% 0.025 262);
+  --low: oklch(45% 0.015 50);
+  --low-bg: oklch(92.5% 0.008 55);
+  --ok: oklch(49% 0.11 155);
+  --ok-bg: oklch(95% 0.03 155);
+  --warn: oklch(51% 0.11 75);
+  --warn-bg: oklch(95.5% 0.045 85);
+  /* Categorical colours for reminder types. */
+  --tag-blue: oklch(49% 0.15 262);
+  --tag-blue-bg: oklch(95% 0.025 262);
+  --tag-teal: oklch(50% 0.09 190);
+  --tag-teal-bg: oklch(95% 0.03 190);
+  --tag-violet: oklch(49% 0.17 295);
+  --tag-violet-bg: oklch(95% 0.03 295);
+  --tag-amber: oklch(51% 0.11 75);
+  --tag-amber-bg: oklch(95.5% 0.045 85);
+  --tag-pink: oklch(50% 0.16 355);
+  --tag-pink-bg: oklch(95% 0.03 355);
+  --tag-slate: oklch(45% 0.015 50);
+  --tag-slate-bg: oklch(92.5% 0.008 55);
+  --card-shadow: 0 1px 2px oklch(20% 0.01 35 / 0.05);
+  /* One light from the left: a lit top edge, a shade edge, a cast falling right. */
+  --sheet-shadow: inset 0 1px 0 oklch(100% 0.005 80 / 0.9), 0 0 0 0.5px oklch(32% 0.03 50 / 0.22),
+    0 1px 0 oklch(32% 0.03 50 / 0.12), 6px 5px 10px -6px oklch(32% 0.03 50 / 0.3);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: oklch(15.5% 0.01 50);
+  --side: oklch(18% 0.011 50);
+  --panel: oklch(21% 0.012 52);
+  --raised: oklch(24.5% 0.013 52);
+  --line: oklch(29% 0.012 52);
+  --line-strong: oklch(37% 0.013 52);
+  --text: oklch(94% 0.008 70);
+  --muted: oklch(72% 0.012 60);
+  --accent: oklch(92% 0.008 70);
+  --accent-hover: oklch(85% 0.01 70);
+  --on-accent: oklch(18% 0.011 45);
+  --soft: oklch(28% 0.013 52);
+  --atext: oklch(94% 0.008 70);
+  --signal: oklch(70% 0.11 33);
+  --signal-ink: oklch(78% 0.1 33);
+  --focus: oklch(72% 0.13 32);
+  --urg: oklch(76% 0.12 25);
+  --urg-bg: oklch(27% 0.05 25);
+  --high: oklch(80% 0.11 65);
+  --high-bg: oklch(28% 0.045 60);
+  --med: oklch(79% 0.09 262);
+  --med-bg: oklch(28% 0.05 262);
+  --low: oklch(78% 0.012 60);
+  --low-bg: oklch(27% 0.01 55);
+  --ok: oklch(80% 0.11 155);
+  --ok-bg: oklch(28% 0.04 160);
+  --warn: oklch(85% 0.12 85);
+  --warn-bg: oklch(29% 0.045 80);
+  --tag-blue: oklch(79% 0.09 262);
+  --tag-blue-bg: oklch(28% 0.05 262);
+  --tag-teal: oklch(82% 0.08 190);
+  --tag-teal-bg: oklch(28% 0.04 190);
+  --tag-violet: oklch(80% 0.1 295);
+  --tag-violet-bg: oklch(28% 0.06 295);
+  --tag-amber: oklch(85% 0.12 85);
+  --tag-amber-bg: oklch(29% 0.045 80);
+  --tag-pink: oklch(80% 0.11 355);
+  --tag-pink-bg: oklch(28% 0.05 355);
+  --tag-slate: oklch(78% 0.012 60);
+  --tag-slate-bg: oklch(27% 0.01 55);
+  /* Dark elevation is lightness and a hairline ring, never a cast shadow. */
+  --card-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.02);
+  --sheet-shadow: inset 0 0 0 1px oklch(32% 0.013 52);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-side: var(--side);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-soft: var(--soft);
+  --color-atext: var(--atext);
+  --color-signal: var(--signal);
+  --color-signal-ink: var(--signal-ink);
+  --color-focus: var(--focus);
+  --color-urg: var(--urg);
+  --color-urg-bg: var(--urg-bg);
+  --color-high: var(--high);
+  --color-high-bg: var(--high-bg);
+  --color-med: var(--med);
+  --color-med-bg: var(--med-bg);
+  --color-low: var(--low);
+  --color-low-bg: var(--low-bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-blue-bg: var(--tag-blue-bg);
+  --color-tag-teal: var(--tag-teal);
+  --color-tag-teal-bg: var(--tag-teal-bg);
+  --color-tag-violet: var(--tag-violet);
+  --color-tag-violet-bg: var(--tag-violet-bg);
+  --color-tag-amber: var(--tag-amber);
+  --color-tag-amber-bg: var(--tag-amber-bg);
+  --color-tag-pink: var(--tag-pink);
+  --color-tag-pink-bg: var(--tag-pink-bg);
+  --color-tag-slate: var(--tag-slate);
+  --color-tag-slate-bg: var(--tag-slate-bg);
+  --shadow-card: var(--card-shadow);
+  --shadow-sheet: var(--sheet-shadow);
+  --font-sans: 'General Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'General Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scrollbar-color: var(--line-strong) var(--bg);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--focus);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--signal) 26%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

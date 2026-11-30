@@ -1,0 +1,30 @@
+[package]
+name = "daybook"
+version = "0.1.0"
+description = "Personal productivity and daily task manager"
+edition = "2021"
+
+[lib]
+name = "daybook_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-notification = "2.8.1"
+tauri-plugin-autostart = "2.7.0"
+chrono = { version = "0.4.45", features = ["clock"] }
+
+# macOS notifications through UNUserNotificationCenter (the plugin's NSUserNotification
+# path is silently dropped by current macOS).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-user-notifications = "0.3"
+block2 = "0.6"

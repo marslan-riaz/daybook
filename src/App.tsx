@@ -1,0 +1,99 @@
+import { X } from 'lucide-react';
+import { useEffect } from 'react';
+import { useBackgroundSync } from '@/hooks/useBackgroundSync';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { DailyPage } from '@/features/daily/DailyPage';
+import { TaskFormDialog } from '@/features/daily/TaskFormDialog';
+import { CalendarPage } from '@/features/calendar/CalendarPage';
+import { CompletedPage } from '@/features/completed/CompletedPage';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { QuickImportPage } from '@/features/import/QuickImportPage';
+import { LeaveDialog } from '@/features/leaves/LeaveDialog';
+import { ReminderFormDialog } from '@/features/reminders/ReminderFormDialog';
+import { RemindersPage } from '@/features/reminders/RemindersPage';
+import { SettingsPage } from '@/features/settings/SettingsPage';
+import { WeeklyPage } from '@/features/weekly/WeeklyPage';
+import { useLeaveStore } from '@/stores/leaveStore';
+import { useReminderStore } from '@/stores/reminderStore';
+import { applyTheme, useSettingsStore } from '@/stores/settingsStore';
+import { useTaskStore } from '@/stores/taskStore';
+import { useUiStore, type Route } from '@/stores/uiStore';
+
+function Page({ route }: { route: Route }) {
+  switch (route) {
+    case 'dashboard':
+      return <DashboardPage />;
+    case 'daily':
+      return <DailyPage />;
+    case 'settings':
+      return <SettingsPage />;
+    case 'weekly':
+      return <WeeklyPage />;
+    case 'import':
+      return <QuickImportPage />;
+    case 'calendar':
+      return <CalendarPage />;
+    case 'reminders':
+      return <RemindersPage />;
+    case 'completed':
+      return <CompletedPage />;
+  }
+}
+
+export default function App() {
+  const route = useUiStore((s) => s.route);
+  const theme = useSettingsStore((s) => s.theme);
+  // Changing time/date format or week start redraws the screen with the new formatters.
+  const displayKey = useSettingsStore((s) => `${s.timeFormat}|${s.dateOrder}|${s.weekStartsOn}`);
+  const loadSettings = useSettingsStore((s) => s.load);
+  const refresh = useTaskStore((s) => s.refresh);
+  const taskError = useTaskStore((s) => s.error);
+  const clearTaskError = useTaskStore((s) => s.clearError);
+  const reminderError = useReminderStore((s) => s.error);
+  const clearReminderError = useReminderStore((s) => s.clearError);
+  const loadReminders = useReminderStore((s) => s.load);
+  const leaveError = useLeaveStore((s) => s.error);
+  const clearLeaveError = useLeaveStore((s) => s.clearError);
+  const loadLeaves = useLeaveStore((s) => s.load);
+  const error = taskError ?? reminderError ?? leaveError;
+  const clearError = () => {
+    clearTaskError();
+    clearReminderError();
+    clearLeaveError();
+  };
+
+  useEffect(() => {
+    void loadSettings();
+    void refresh();
+    void loadReminders();
+    void loadLeaves();
+  }, [loadSettings, refresh, loadReminders, loadLeaves]);
+
+  useEffect(() => applyTheme(theme), [theme]);
+  useBackgroundSync();
+
+  return (
+    <div className="flex h-full">
+      <Sidebar />
+      <main key={displayKey} className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-8">
+        {error ? (
+          <div role="alert" className="mb-5 flex items-center gap-3 rounded-lg border border-urg bg-urg-bg px-3 py-2 text-urg">
+            <span className="flex-1">{error}</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={clearError}
+              className="flex cursor-pointer border-0 bg-transparent p-1 text-urg"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+        <Page route={route} />
+      </main>
+      <TaskFormDialog />
+      <ReminderFormDialog />
+      <LeaveDialog />
+    </div>
+  );
+}

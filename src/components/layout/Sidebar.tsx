@@ -1,0 +1,118 @@
+import {
+  CalendarDays,
+  CircleCheck,
+  ClipboardPaste,
+  Columns3,
+  LayoutDashboard,
+  ListChecks,
+  Mail,
+  Search,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
+import { SearchDialog } from '@/features/search/SearchDialog';
+import { cn } from '@/lib/utils';
+import { useEffect, useState } from 'react';
+import { dueReminders, toLocalDateTime } from '@/domain/reminders';
+import { todayKey } from '@/domain/time';
+import { useNow } from '@/hooks/useNow';
+import { useReminderStore } from '@/stores/reminderStore';
+import { useTaskStore } from '@/stores/taskStore';
+import { useUiStore, type Route } from '@/stores/uiStore';
+
+const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
+  { route: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { route: 'daily', label: 'Daily Tasks', icon: ListChecks },
+  { route: 'weekly', label: 'Weekly Tasks', icon: Columns3 },
+  { route: 'import', label: 'Quick Import', icon: ClipboardPaste },
+  { route: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { route: 'reminders', label: 'Reminders', icon: Mail },
+  { route: 'completed', label: 'Completed Tasks', icon: CircleCheck },
+  { route: 'settings', label: 'Settings', icon: Settings },
+];
+
+const APP_NAME = import.meta.env.VITE_APP_NAME || 'Daybook';
+
+export function Sidebar() {
+  const route = useUiStore((s) => s.route);
+  const navigate = useUiStore((s) => s.navigate);
+  const overdueCount = useTaskStore((s) => s.overdue.length);
+  const reminders = useReminderStore((s) => s.reminders);
+  const now = useNow(true, 60_000);
+  const dueCount = dueReminders(reminders, todayKey(), toLocalDateTime(now)).length;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
+
+  // ⌘K (Ctrl+K elsewhere) opens search from any screen.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <nav aria-label="Main" className="flex w-[232px] shrink-0 flex-col gap-5 border-r border-line bg-side px-3 py-5">
+      <div className="flex items-center gap-2.5 px-2.5">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
+          <rect width="26" height="26" rx="8" fill="#4F46E5" />
+          <path
+            d="M7.5 13.5l3.5 3.5 7.5-8"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className="font-display text-[17px] font-semibold tracking-tight">{APP_NAME}</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-panel px-2.5 text-left text-muted hover:text-text"
+      >
+        <Search size={15} aria-hidden="true" />
+        <span className="flex-1 text-[13px]">Search</span>
+        <kbd className="font-sans text-[11px] text-muted">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+      </button>
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+
+      <div className="flex flex-col gap-0.5">
+        {NAV.map(({ route: target, label, icon: Icon }) => {
+          const active = route === target;
+          return (
+            <button
+              key={target}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => navigate(target)}
+              className={cn(
+                'flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left font-medium transition-colors',
+                active ? 'bg-soft text-atext' : 'text-text hover:bg-line/60',
+              )}
+            >
+              <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span className="flex-1">{label}</span>
+              {target === 'daily' && overdueCount > 0 ? (
+                <span className="text-xs text-urg" aria-label={`${overdueCount} overdue`}>
+                  {overdueCount}
+                </span>
+              ) : null}
+              {target === 'reminders' && dueCount > 0 ? (
+                <span className="text-xs text-urg" aria-label={`${dueCount} due`}>
+                  {dueCount}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

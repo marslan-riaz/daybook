@@ -19,12 +19,17 @@ interface PreviewRow extends ImportItem {
   priority: Priority;
 }
 
-const EXAMPLE = `1. Senior Emirati oneShot 100% - 24 hours
-2. ADPAY for parking Permit Service (8)
-3. Training Care Technical Authority (6)
+/** Shown in the empty box: a generic plan that explains each rule beside the line it applies to. */
+const EXAMPLE = `Paste your plan here. For example:
 
-Followups
-1. SMC Design Authority`;
+1. Write the project report (8)          ← a task, estimated at 8 hours
+2. Prepare the client demo - 3 hours     ← another way to write the estimate
+3. Review open tickets ()                ← empty brackets: no estimate
+4. Update the team wiki                  ← no brackets: no estimate
+
+Followups                                ← everything below becomes a reminder
+1. Reply from the design team            ← repeats every day until you get a reply
+2. Approval on the budget`;
 
 export function QuickImportPage() {
   const thisWeek = weekStartOf(todayKey());
@@ -138,7 +143,7 @@ export function QuickImportPage() {
 
       <section aria-label="Paste" className="flex flex-col gap-3 rounded-[14px] border border-line bg-panel p-5 shadow-card">
         <Textarea
-          rows={10}
+          rows={12}
           value={text}
           placeholder={EXAMPLE}
           aria-label="Text to import"

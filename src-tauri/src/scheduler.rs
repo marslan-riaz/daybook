@@ -385,7 +385,7 @@ mod tests {
         ReminderAlert {
             key: key.into(),
             reminder_id: "r".into(),
-            title: "SMC".into(),
+            title: "Design review".into(),
             body: "Email reminder".into(),
             date: date.into(),
             time: time.map(Into::into),

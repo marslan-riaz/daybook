@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
 
-/** "https://www.esm.gov.ae/servicehub?id=…" -> "esm.gov.ae/servicehub…" */
+/** "https://www.example.com/servicehub?id=…" -> "example.com/servicehub…" */
 export function shortUrl(url: string): string {
   try {
     const parsed = new URL(url);

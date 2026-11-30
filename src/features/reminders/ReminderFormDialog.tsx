@@ -93,7 +93,7 @@ export function ReminderFormDialog() {
               value={draft.title}
               maxLength={REMINDER_TITLE_MAX}
               autoFocus
-              placeholder="e.g. SMC Design Authority"
+              placeholder="e.g. Design review sign-off"
               onChange={(e) => change({ title: e.target.value })}
             />
           </Field>

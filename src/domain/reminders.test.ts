@@ -23,7 +23,7 @@ import type { Reminder } from './types';
 
 const reminder = (over: Partial<Reminder>): Reminder => ({
   id: 'r',
-  title: 'SMC Design Authority',
+  title: 'Design review sign-off',
   type: 'email',
   notes: '',
   nextDueDate: '2026-11-11',

@@ -161,10 +161,10 @@ describe('completed and search queries', () => {
 
   it('searches titles, descriptions, notes and categories, ignoring case', async () => {
     const { tasks } = createLocalRepositories(memoryStore());
-    await tasks.create({ ...emptyDraft('2026-11-11'), title: 'ESM Tickets' });
-    await tasks.create({ ...emptyDraft('2026-11-11'), title: 'Other', notes: 'ask about esm' });
+    await tasks.create({ ...emptyDraft('2026-11-11'), title: 'Support Tickets' });
+    await tasks.create({ ...emptyDraft('2026-11-11'), title: 'Other', notes: 'ask about support' });
     await tasks.create({ ...emptyDraft('2026-11-11'), title: 'Nothing here' });
-    expect((await tasks.search('esm', 10)).map((t) => t.title).sort()).toEqual(['ESM Tickets', 'Other']);
-    expect(await tasks.search('esm', 1)).toHaveLength(1);
+    expect((await tasks.search('support', 10)).map((t) => t.title).sort()).toEqual(['Support Tickets', 'Other']);
+    expect(await tasks.search('support', 1)).toHaveLength(1);
   });
 });

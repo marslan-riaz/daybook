@@ -208,7 +208,7 @@ describe('repeating tasks and days off', () => {
   afterEach(() => vi.useRealTimers());
 
   const weekdaysOnly = { workingDays: [1, 2, 3, 4, 5], leaves: [] as { startDate: string; endDate: string; kind: 'annual' }[] };
-  const template = { ...emptyDraft('2026-11-11'), title: 'Esm Tickets', estimatedMinutes: 30 };
+  const template = { ...emptyDraft('2026-11-11'), title: 'Support Tickets', estimatedMinutes: 30 };
   const titlesByDay = async (repos: ReturnType<typeof createLocalRepositories>, from: string, to: string) =>
     (await repos.tasks.listInRange(from, to)).map((t) => `${t.taskDate}`).sort();
 

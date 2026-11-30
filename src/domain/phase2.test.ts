@@ -47,15 +47,15 @@ const reminder = (over: Partial<Reminder>): Reminder => ({
   ...over,
 });
 
-const OWNER_EXAMPLE = `1. Senior Emirati oneShot 100% - 24 hours
-2. ADPAY for parking Permit Service (8)
-3. Training Care Technical Authority (6)
-4. Effortless service configuration testing for atleast 1 service ()
-5. Esm Tickets (5)
+const SAMPLE_PLAN = `1. Migrate the billing service 100% - 24 hours
+2. Payment gateway for the permit service (8)
+3. Training plan review (6)
+4. Configuration testing for at least 1 service ()
+5. Support Tickets (5)
 
 Followups
-1. SMC Design Authority
-2. Service Name Changes on Adlocker`;
+1. Design review sign-off
+2. Service name changes on the portal`;
 
 describe('weeks', () => {
   it('starts weeks on Monday', () => {
@@ -128,11 +128,11 @@ describe('weekly board', () => {
 
 describe('quick import', () => {
   it('reads estimates', () => {
-    expect(extractEstimate('Senior Emirati oneShot 100% - 24 hours')).toEqual({
-      title: 'Senior Emirati oneShot 100%',
+    expect(extractEstimate('Migrate the billing service 100% - 24 hours')).toEqual({
+      title: 'Migrate the billing service 100%',
       estimatedMinutes: 24 * 60,
     });
-    expect(extractEstimate('ADPAY (8)')).toEqual({ title: 'ADPAY', estimatedMinutes: 480 });
+    expect(extractEstimate('Payments (8)')).toEqual({ title: 'Payments', estimatedMinutes: 480 });
     expect(extractEstimate('Thing ()')).toEqual({ title: 'Thing', estimatedMinutes: 0 });
     expect(extractEstimate('Thing (1.5)')).toEqual({ title: 'Thing', estimatedMinutes: 90 });
     expect(extractEstimate('Thing (30 min)')).toEqual({ title: 'Thing', estimatedMinutes: 30 });
@@ -140,17 +140,17 @@ describe('quick import', () => {
     expect(extractEstimate('Plain title')).toEqual({ title: 'Plain title', estimatedMinutes: 0 });
   });
 
-  it("parses the owner's example", () => {
-    const { items, ignored } = parseQuickImport(OWNER_EXAMPLE);
+  it("parses a sample plan", () => {
+    const { items, ignored } = parseQuickImport(SAMPLE_PLAN);
     expect(ignored).toEqual([]);
     expect(items.map((i) => [i.kind, i.title, i.estimatedMinutes])).toEqual([
-      ['task', 'Senior Emirati oneShot 100%', 1440],
-      ['task', 'ADPAY for parking Permit Service', 480],
-      ['task', 'Training Care Technical Authority', 360],
-      ['task', 'Effortless service configuration testing for atleast 1 service', 0],
-      ['task', 'Esm Tickets', 300],
-      ['reminder', 'SMC Design Authority', 0],
-      ['reminder', 'Service Name Changes on Adlocker', 0],
+      ['task', 'Migrate the billing service 100%', 1440],
+      ['task', 'Payment gateway for the permit service', 480],
+      ['task', 'Training plan review', 360],
+      ['task', 'Configuration testing for at least 1 service', 0],
+      ['task', 'Support Tickets', 300],
+      ['reminder', 'Design review sign-off', 0],
+      ['reminder', 'Service name changes on the portal', 0],
     ]);
     expect(items[5].line).toBe(8);
   });
@@ -162,46 +162,46 @@ describe('quick import', () => {
   });
 
   it('reads a plan pasted with wrapping quotes and invisible characters', () => {
-    const pasted = `"1. Senior Emirati oneShot 100% – 24 hours
-2. ADPAY for parking Permit Service (8)
-3.\u00a0Training Care Technical Authority (6)
-\u200b4. Effortless service configuration testing for atleast 1 service ()
-5. Esm Tickets (5)
+    const pasted = `"1. Migrate the billing service 100% – 24 hours
+2. Payment gateway for the permit service (8)
+3.\u00a0Training plan review (6)
+\u200b4. Configuration testing for at least 1 service ()
+5. Support Tickets (5)
 
 
 
 Followups
-1. SMC Design Authority
-2. Service Name Changes on Adlocker"`;
+1. Design review sign-off
+2. Service name changes on the portal"`;
     const { items, ignored } = parseQuickImport(pasted);
     expect(ignored).toEqual([]);
     expect(items.map((i) => [i.title, i.estimatedMinutes])).toEqual([
-      ['Senior Emirati oneShot 100%', 1440],
-      ['ADPAY for parking Permit Service', 480],
-      ['Training Care Technical Authority', 360],
-      ['Effortless service configuration testing for atleast 1 service', 0],
-      ['Esm Tickets', 300],
-      ['SMC Design Authority', 0],
-      ['Service Name Changes on Adlocker', 0],
+      ['Migrate the billing service 100%', 1440],
+      ['Payment gateway for the permit service', 480],
+      ['Training plan review', 360],
+      ['Configuration testing for at least 1 service', 0],
+      ['Support Tickets', 300],
+      ['Design review sign-off', 0],
+      ['Service name changes on the portal', 0],
     ]);
   });
 
   it('keeps quotes that belong to the title', () => {
     expect(cleanLine('1. Fix "Login" page')).toBe('1. Fix "Login" page');
-    expect(cleanLine("1. Arslan's report\"")).toBe("1. Arslan's report");
+    expect(cleanLine("1. Sam's report\"")).toBe("1. Sam's report");
     expect(cleanLine('“1. Wrapped in curly quotes”')).toBe('1. Wrapped in curly quotes');
   });
 
   it('normalises titles for comparison', () => {
-    expect(normalizeTitle('  ESM   Tickets!! ')).toBe('esm tickets');
-    expect(normalizeTitle('Esm-tickets')).toBe('esm tickets');
+    expect(normalizeTitle('  SUPPORT   Tickets!! ')).toBe('support tickets');
+    expect(normalizeTitle('Support-tickets')).toBe('support tickets');
   });
 
   it('flags duplicates against tasks, reminders and the paste itself', () => {
-    const { items } = parseQuickImport('1. Esm Tickets (5)\n2. New thing\n3. esm tickets\n4. new  THING.\nFollowups\n1. SMC Design Authority');
+    const { items } = parseQuickImport('1. Support Tickets (5)\n2. New thing\n3. support tickets\n4. new  THING.\nFollowups\n1. Design review sign-off');
     const reasons = findDuplicates(items, {
-      tasks: [task({ title: 'ESM tickets', taskDate: '2026-11-12' })],
-      reminders: [reminder({ title: 'SMC design authority' })],
+      tasks: [task({ title: 'Support tickets', taskDate: '2026-11-12' })],
+      reminders: [reminder({ title: 'design review sign-off' })],
     });
     expect(reasons[0]).toBe('Already a task on Thu 12 Nov');
     expect(reasons[1]).toBeNull();
@@ -220,7 +220,7 @@ Followups
 
 describe('reminders', () => {
   it('defaults follow-ups to every day until replied', () => {
-    const draft = followUpDraft('SMC', '2026-11-11');
+    const draft = followUpDraft('Design review', '2026-11-11');
     expect(draft).toMatchObject({ repeatKind: 'daily', untilReplied: true, nextDueDate: '2026-11-11', type: 'email' });
     expect(describeRepeat(draft)).toBe('Every day until replied');
   });

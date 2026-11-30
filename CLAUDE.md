@@ -1,6 +1,6 @@
 # Daybook
 
-Personal productivity and daily task manager for one user (Arslan), macOS first. Tauri 2 + React + TypeScript + Vite + Tailwind v4 + SQLite + Zustand. "Daybook" is a working name.
+Personal productivity and daily task manager for one person, macOS first. Tauri 2 + React + TypeScript + Vite + Tailwind v4 + SQLite + Zustand. "Daybook" is a working name.
 
 The owner's goal: one place to plan the day at 8:30 AM, manage the weekly workload, move unfinished tasks forward, track hours per task, handle recurring work, and never forget a follow-up.
 
@@ -65,18 +65,18 @@ Sidebar order: Dashboard, Daily Tasks, Weekly Tasks, Quick Import, Calendar, Rem
 - **Completed Tasks** groups by day with Reopen.
 - Week starts Monday by default; time shown in 12-hour format until Settings makes it configurable.
 
-Example Quick Import input the owner actually uses:
+Example Quick Import input:
 
 ```
-1. Senior Emirati oneShot 100% - 24 hours
-2. ADPAY for parking Permit Service (8)
-3. Training Care Technical Authority (6)
-4. Effortless service configuration testing for atleast 1 service ()
-5. Esm Tickets (5)
+1. Migrate the billing service 100% - 24 hours
+2. Payment gateway for the permit service (8)
+3. Training plan review (6)
+4. Configuration testing for at least 1 service ()
+5. Support Tickets (5)
 
 Followups
-1. SMC Design Authority
-2. Service Name Changes on Adlocker
+1. Design review sign-off
+2. Service name changes on the portal
 ```
 
 ## Phase plan

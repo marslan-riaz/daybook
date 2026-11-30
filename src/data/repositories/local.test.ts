@@ -86,7 +86,7 @@ describe('local repositories', () => {
   it('stores, updates and soft-deletes reminders', async () => {
     const store = memoryStore();
     const { reminders } = createLocalRepositories(store);
-    const r = await reminders.create(followUpDraft('SMC', '2026-11-11'));
+    const r = await reminders.create(followUpDraft('Design review', '2026-11-11'));
     expect(r.status).toBe('active');
     await reminders.update(r.id, { status: 'replied' });
     expect((await createLocalRepositories(store).reminders.list())[0].status).toBe('replied');

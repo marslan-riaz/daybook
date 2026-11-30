@@ -5,11 +5,11 @@ import type { DateKey, Reminder, Task } from './types';
  * Quick Import: turns a pasted plain-text plan into weekly tasks and follow-up
  * reminders, and flags lines that would create duplicates.
  *
- *   1. Senior Emirati oneShot 100% - 24 hours   -> task, 24h estimate
- *   2. ADPAY for parking Permit Service (8)      -> task, 8h estimate
- *   4. Effortless service configuration ()       -> task, no estimate
+ *   1. Migrate the billing service 100% - 24 hours   -> task, 24h estimate
+ *   2. Payment gateway for the permit service (8)      -> task, 8h estimate
+ *   4. Configuration testing ()                  -> task, no estimate
  *   Followups                                    -> heading: lines below become reminders
- *   1. SMC Design Authority                      -> reminder
+ *   1. Design review sign-off                      -> reminder
  */
 
 export type ImportKind = 'task' | 'reminder';
@@ -33,7 +33,7 @@ const MAX_ESTIMATE_MINUTES = 7 * 24 * 60;
 
 const LIST_MARKER = /^\s*(?:\d+\s*[.)]|[-*•])\s+/;
 
-/** Double quotes only: apostrophes (Arslan's, don’t) are part of normal titles. */
+/** Double quotes only: apostrophes (Sam's, don’t) are part of normal titles. */
 const QUOTES = `"“”«»`;
 const LEADING_QUOTES = new RegExp(`^(\\s*)[${QUOTES}]+`);
 const TRAILING_QUOTES = new RegExp(`[${QUOTES}]+(\\s*)$`);
@@ -119,7 +119,7 @@ export function parseQuickImport(text: string): ImportParseResult {
   return { items, ignored };
 }
 
-/** Lower case, no punctuation, single spaces: "ESM tickets!!" and "esm  Tickets" match. */
+/** Lower case, no punctuation, single spaces: "Support tickets!!" and "support  Tickets" match. */
 export function normalizeTitle(title: string): string {
   return title
     .normalize('NFKD')

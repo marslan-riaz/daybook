@@ -17,7 +17,7 @@ import {
   typeLabel,
   type DueTone,
 } from '@/domain/reminders';
-import { formatDayShort, formatDayTime, formatStartTime, todayKey } from '@/domain/time';
+import { formatDayMonth, formatDayShort, formatDayTime, formatStartTime, todayKey } from '@/domain/time';
 import type { Reminder } from '@/domain/types';
 import { cn } from '@/lib/utils';
 import { useReminderStore } from '@/stores/reminderStore';
@@ -40,6 +40,22 @@ function dueText(r: Reminder, tone: DueTone, today: string, compact: boolean): s
     case 'upcoming':
       return `${formatDayShort(r.nextDueDate)}${compact ? '' : time}`;
   }
+}
+
+/** The timetable column: the day (or Today) and the time the reminder next asks for attention. */
+function DueColumn({ r, tone, today }: { r: Reminder; tone: DueTone; today: string }) {
+  const [date, time] = tone === 'snoozed' && r.snoozedUntil ? r.snoozedUntil.split('T') : [r.nextDueDate, r.dueTime];
+  return (
+    <span
+      className={cn(
+        'flex flex-col pt-0.5 font-mono text-[13px] leading-snug tabular-nums',
+        tone === 'overdue' ? 'text-urg' : tone === 'today' ? 'text-text' : 'text-muted',
+      )}
+    >
+      <span>{date === today ? 'Today' : formatDayMonth(date)}</span>
+      {time ? <span className={tone === 'today' ? 'text-muted' : undefined}>{formatStartTime(time)}</span> : null}
+    </span>
+  );
 }
 
 type Panel = 'reschedule' | 'delete' | null;
@@ -96,43 +112,71 @@ export function ReminderItem({
   entries.push({ kind: 'separator' });
   entries.push({ kind: 'item', label: 'Delete…', icon: <Trash2 size={ICON} />, danger: true, onSelect: () => openPanel('delete') });
 
-  return (
-    <li
-      id={`reminder-${reminder.id}`}
-      className={cn(
-        'flex flex-col gap-1.5 border-b border-line transition-colors last:border-b-0 hover:bg-raised',
-        compact ? 'px-2.5 py-2' : 'px-4 py-3',
-        highlighted && 'bg-soft hover:bg-soft',
-      )}
-    >
-      <div className="flex items-start gap-2">
-        {compact && active ? (
-          <button
-            type="button"
-            aria-label={`${sentLabel}: ${reminder.title}`}
-            title={sentLabel}
-            onClick={() => void store.markSent(reminder)}
-            className="mt-px flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-line-strong bg-transparent text-transparent hover:border-accent hover:bg-soft hover:text-atext"
-          >
-            <Check size={11} strokeWidth={3} aria-hidden="true" />
-          </button>
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span
-            title={reminder.title}
-            className={cn(
-              'font-medium break-words',
-              compact ? 'line-clamp-2 text-[13px] leading-snug' : 'text-sm',
-              finished && 'text-muted line-through',
-            )}
-          >
-            {reminder.title}
-          </span>
-          {compact ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+  const reschedulePanel =
+    panel === 'reschedule' ? (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input type="date" aria-label="New date" className="h-8 w-[150px]" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Input type="time" aria-label="New time (optional)" className="h-8 w-[110px]" value={time} onChange={(e) => setTime(e.target.value)} />
+        <Button size="sm" variant="primary" onClick={() => void store.reschedule(reminder, date, time || null).then((ok) => ok && setPanel(null))}>
+          Save
+        </Button>
+        <Button size="sm" onClick={() => setPanel(null)}>
+          Cancel
+        </Button>
+      </div>
+    ) : null;
+
+  const deletePanel =
+    panel === 'delete' ? (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[13px] text-muted">Delete this reminder?</span>
+        <Button size="sm" onClick={() => setPanel(null)}>
+          Keep
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => void store.removeReminder(reminder.id)}>
+          Delete
+        </Button>
+      </div>
+    ) : null;
+
+  const menu = <Menu label={`More actions for ${reminder.title}`} trigger={<MoreHorizontal size={16} aria-hidden="true" />} entries={entries} />;
+
+  if (compact) {
+    return (
+      <li
+        id={`reminder-${reminder.id}`}
+        className={cn(
+          'relative flex flex-col gap-1.5 border-b border-line px-2 py-2.5 transition-colors hover:bg-raised',
+          highlighted && 'bg-raised',
+        )}
+      >
+        {highlighted ? <span aria-hidden="true" className="absolute top-2 bottom-2 -left-px w-[2px] rounded-full bg-signal" /> : null}
+        <div className="flex items-start gap-2.5">
+          {active ? (
+            <button
+              type="button"
+              aria-label={`${sentLabel}: ${reminder.title}`}
+              title={sentLabel}
+              onClick={() => void store.markSent(reminder)}
+              className="mt-px flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-line-strong bg-panel text-transparent transition-colors hover:border-signal-ink hover:text-signal-ink"
+            >
+              <Check size={11} strokeWidth={3} aria-hidden="true" />
+            </button>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span
+              title={reminder.title}
+              className={cn(
+                'line-clamp-2 text-[14px] leading-snug font-medium break-words',
+                finished && 'text-muted line-through decoration-line-strong',
+              )}
+            >
+              {reminder.title}
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
               <TagDot color={color} />
               <span className="truncate">{typeName}</span>
-              <DueBadge tone={tone} className="h-[19px] px-1.5 text-[11.5px]">
+              <DueBadge tone={tone} className="h-[19px] px-1.5 font-mono text-[11.5px] tabular-nums">
                 {dueText(reminder, tone, today, true)}
               </DueBadge>
               {reminder.untilReplied && active ? (
@@ -141,22 +185,53 @@ export function ReminderItem({
                 </Repeat>
               ) : null}
             </span>
-          ) : (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <Tag color={color}>{typeName}</Tag>
-              <DueBadge tone={tone}>{dueText(reminder, tone, today, false)}</DueBadge>
-              <span className="inline-flex items-center gap-1">
-                {isRepeating(reminder) ? <Repeat size={11} aria-hidden="true" /> : null}
-                {describeRepeat(reminder)}
+          </div>
+          {menu}
+        </div>
+        {reschedulePanel ? <div className={cn(active && 'pl-7')}>{reschedulePanel}</div> : null}
+        {deletePanel ? <div className={cn(active && 'pl-7')}>{deletePanel}</div> : null}
+      </li>
+    );
+  }
+
+  return (
+    <li
+      id={`reminder-${reminder.id}`}
+      className={cn(
+        'relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-b border-line py-3 pr-1 pl-1 transition-colors hover:bg-raised',
+        highlighted && 'bg-raised',
+      )}
+    >
+      {highlighted ? <span aria-hidden="true" className="absolute top-2 bottom-2 -left-px w-[2px] rounded-full bg-signal" /> : null}
+      <span className="pl-2">
+        <DueColumn r={reminder} tone={tone} today={today} />
+      </span>
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span
+            title={reminder.title}
+            className={cn('text-[15px] font-medium break-words', finished && 'text-muted line-through decoration-line-strong')}
+          >
+            {reminder.title}
+          </span>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
+            <Tag color={color}>{typeName}</Tag>
+            {tone !== 'upcoming' ? <DueBadge tone={tone}>{dueText(reminder, tone, today, false)}</DueBadge> : null}
+            <span className="inline-flex items-center gap-1">
+              {isRepeating(reminder) ? <Repeat size={11} aria-hidden="true" /> : null}
+              {describeRepeat(reminder)}
+            </span>
+            {reminder.lastSentAt ? (
+              <span>
+                Last sent <span className="font-mono tabular-nums">{formatDayTime(new Date(reminder.lastSentAt))}</span>
               </span>
-              {reminder.lastSentAt ? <span>Last sent {formatDayTime(new Date(reminder.lastSentAt))}</span> : null}
-            </div>
-          )}
-          {reminder.notes && !compact ? <NotesText text={reminder.notes} className="mt-1" /> : null}
+            ) : null}
+          </div>
+          {reminder.notes ? <NotesText text={reminder.notes} className="mt-1" /> : null}
         </div>
 
-        {!compact && active ? (
-          <div className="flex shrink-0 items-center gap-1">
+        {active ? (
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button size="sm" variant="soft" onClick={() => void store.markSent(reminder)}>
               <Check size={13} aria-hidden="true" />
               {sentLabel}
@@ -169,33 +244,10 @@ export function ReminderItem({
             ) : null}
           </div>
         ) : null}
-        <Menu label={`More actions for ${reminder.title}`} trigger={<MoreHorizontal size={16} aria-hidden="true" />} entries={entries} />
+        {menu}
       </div>
-
-      {panel === 'reschedule' ? (
-        <div className={cn('flex flex-wrap items-center gap-1.5', compact && 'pl-6')}>
-          <Input type="date" aria-label="New date" className="h-8 w-[150px]" value={date} onChange={(e) => setDate(e.target.value)} />
-          <Input type="time" aria-label="New time (optional)" className="h-8 w-[110px]" value={time} onChange={(e) => setTime(e.target.value)} />
-          <Button size="sm" variant="primary" onClick={() => void store.reschedule(reminder, date, time || null).then((ok) => ok && setPanel(null))}>
-            Save
-          </Button>
-          <Button size="sm" onClick={() => setPanel(null)}>
-            Cancel
-          </Button>
-        </div>
-      ) : null}
-
-      {panel === 'delete' ? (
-        <div className={cn('flex flex-wrap items-center gap-1.5', compact && 'pl-6')}>
-          <span className="text-xs text-muted">Delete this reminder?</span>
-          <Button size="sm" onClick={() => setPanel(null)}>
-            Keep
-          </Button>
-          <Button size="sm" variant="danger" onClick={() => void store.removeReminder(reminder.id)}>
-            Delete
-          </Button>
-        </div>
-      ) : null}
+      {reschedulePanel ? <div className="col-start-2">{reschedulePanel}</div> : null}
+      {deletePanel ? <div className="col-start-2">{deletePanel}</div> : null}
     </li>
   );
 }
@@ -218,7 +270,7 @@ export function ReminderList({
   limit?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
-  if (reminders.length === 0) return <p className="m-0 px-3 py-3 text-[13px] text-muted">{empty}</p>;
+  if (reminders.length === 0) return <p className={cn('m-0 py-4 text-muted', compact ? 'px-2 text-[13px]' : 'px-1')}>{empty}</p>;
   const shown = limit && !expanded ? reminders.slice(0, limit) : reminders;
   const hidden = reminders.length - shown.length;
   return (
@@ -232,7 +284,7 @@ export function ReminderList({
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="w-full cursor-pointer border-0 border-t border-line bg-transparent px-3 py-2 text-left text-xs font-medium text-atext hover:bg-raised"
+          className="w-full cursor-pointer border-0 bg-transparent px-2 py-2.5 text-left text-[13px] font-medium text-text underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-signal-ink"
         >
           {expanded ? 'Show less' : `Show ${hidden} more`}
         </button>

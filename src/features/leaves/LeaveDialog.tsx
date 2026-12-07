@@ -76,8 +76,8 @@ export function LeaveDialog() {
             void submit();
           }}
         >
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted" id="leave-kind">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] text-muted" id="leave-kind">
               Type
             </span>
             <div role="radiogroup" aria-labelledby="leave-kind" className="flex flex-wrap gap-1.5">
@@ -98,10 +98,10 @@ export function LeaveDialog() {
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="First day">
-              <Input type="date" autoFocus value={draft.startDate} onChange={(e) => change({ startDate: e.target.value })} />
+              <Input type="date" autoFocus className="font-mono tabular-nums" value={draft.startDate} onChange={(e) => change({ startDate: e.target.value })} />
             </Field>
             <Field label="Last day">
-              <Input type="date" min={draft.startDate} value={draft.endDate} onChange={(e) => change({ endDate: e.target.value })} />
+              <Input type="date" min={draft.startDate} className="font-mono tabular-nums" value={draft.endDate} onChange={(e) => change({ endDate: e.target.value })} />
             </Field>
           </div>
 
@@ -110,7 +110,7 @@ export function LeaveDialog() {
           </Field>
 
           {valid ? (
-            <p className="m-0 rounded-lg bg-soft px-3 py-2 text-[13px] text-atext">
+            <p className="m-0 border-y border-line py-2.5 font-mono text-[13px] text-muted tabular-nums">
               {formatDate(draft.startDate)}
               {draft.endDate !== draft.startDate ? ` – ${formatDate(draft.endDate)}` : ''} · {days} {days === 1 ? 'day' : 'days'}
               {working !== days ? `, ${working} working ${working === 1 ? 'day' : 'days'}` : ''}
@@ -118,12 +118,12 @@ export function LeaveDialog() {
           ) : null}
 
           {problems.length > 0 ? (
-            <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg">
+            <p role="alert" className="m-0 rounded-[7px] bg-urg-bg px-3 py-2 text-[13px] text-urg">
               {problems.join(' ')}
             </p>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button onClick={close}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add leave'}

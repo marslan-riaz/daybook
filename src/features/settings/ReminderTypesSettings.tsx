@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/field';
 import { REMINDER_TYPE_LABEL, TYPE_NAME_MAX } from '@/domain/reminders';
 import type { CustomReminderType } from '@/domain/types';
 import { useReminderStore } from '@/stores/reminderStore';
+import { SettingRow, SettingsGroup } from './SettingRow';
 
 function TypeRow({ type }: { type: CustomReminderType }) {
   const { renameType, removeType } = useReminderStore();
@@ -17,7 +18,7 @@ function TypeRow({ type }: { type: CustomReminderType }) {
   };
 
   return (
-    <li className="flex flex-wrap items-center gap-2 border-b border-line py-2 last:border-b-0">
+    <li className="flex min-h-[57px] flex-wrap items-center gap-2 border-b border-line py-3">
       {mode === 'rename' ? (
         <>
           <Input
@@ -44,13 +45,13 @@ function TypeRow({ type }: { type: CustomReminderType }) {
         </>
       ) : (
         <>
-          <span className="flex-1 font-medium">{type.name}</span>
-          <span className="text-xs text-muted">
-            {inUse} {inUse === 1 ? 'reminder' : 'reminders'}
+          <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{type.name}</span>
+          <span className="text-[13px] text-muted">
+            <span className="font-mono tabular-nums">{inUse}</span> {inUse === 1 ? 'reminder' : 'reminders'}
           </span>
           {mode === 'delete' ? (
             <>
-              <span className="text-xs text-muted">{inUse > 0 ? 'They will become “Other”.' : 'Delete it?'}</span>
+              <span className="text-[13px] text-muted">{inUse > 0 ? 'They will become “Other”.' : 'Delete it?'}</span>
               <Button size="sm" onClick={() => setMode('view')}>
                 Keep
               </Button>
@@ -90,39 +91,31 @@ export function ReminderTypesSettings() {
   };
 
   return (
-    <section className="flex max-w-xl flex-col gap-4 rounded-[14px] border border-line bg-panel p-6 shadow-card">
-      <div className="flex flex-col">
-        <h2 className="m-0 font-display text-base font-semibold">Reminder types</h2>
-        <span className="text-xs text-muted">
-          Built in: {Object.values(REMINDER_TYPE_LABEL).join(', ')}. Add your own below or from the reminder dialog.
-        </span>
-      </div>
-
+    <SettingsGroup
+      id="settings-types"
+      title="Reminder types"
+      description={`Built in: ${Object.values(REMINDER_TYPE_LABEL).join(', ')}. Add your own below or from the reminder dialog.`}
+    >
       {types.length > 0 ? (
-        <ul className="m-0 list-none p-0">
-          {types.map((type) => (
-            <TypeRow key={type.id} type={type} />
-          ))}
-        </ul>
+        types.map((type) => <TypeRow key={type.id} type={type} />)
       ) : (
-        <p className="m-0 text-[13px] text-muted">No types of your own yet.</p>
+        <SettingRow description="No types of your own yet." />
       )}
-
-      <div className="flex flex-wrap items-center gap-2">
+      <li className="flex flex-wrap items-center gap-2 border-b border-line py-3">
         <Input
           aria-label="New type name"
           placeholder="e.g. Approval, Phone call"
           maxLength={TYPE_NAME_MAX}
-          className="h-9 w-[240px]"
+          className="h-[30px] w-[240px]"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void add()}
         />
-        <Button disabled={!name.trim()} onClick={() => void add()}>
+        <Button size="sm" disabled={!name.trim()} onClick={() => void add()}>
           <Plus size={14} aria-hidden="true" />
           Add type
         </Button>
-      </div>
-    </section>
+      </li>
+    </SettingsGroup>
   );
 }

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTaskStore } from '@/stores/taskStore';
 import { useUiStore } from '@/stores/uiStore';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { DayOffNote } from '@/components/DayOffNote';
 import { UpcomingReminders } from './UpcomingReminders';
 import { useDashboardData, type DashboardData } from './useDashboardData';
@@ -259,6 +260,8 @@ export function DashboardPage() {
             <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
             Add task
           </Button>
+          <span aria-hidden="true" className="mx-1 h-5 w-px self-center bg-line" />
+          <ThemeToggle />
         </div>
       </header>
 

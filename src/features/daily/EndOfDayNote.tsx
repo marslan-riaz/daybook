@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Textarea } from '@/components/ui/field';
 import { getRepositories } from '@/data';
 import type { DateKey } from '@/domain/types';
 
@@ -39,27 +38,27 @@ export function EndOfDayNote({ date, onSaved }: { date: DateKey; onSaved: () => 
   };
 
   return (
-    <section className="flex flex-col gap-2 rounded-[14px] border border-line bg-panel p-4 shadow-card">
-      <label htmlFor="eod-note" className="text-sm font-semibold">
-        End-of-day note
-      </label>
-      <p className="m-0 text-xs text-muted">
-        Write where you are leaving off. The next morning the Dashboard shows it with what you completed.
-      </p>
-      <Textarea
+    <section aria-labelledby="eod-head" className="rounded-[8px] bg-panel p-7 shadow-sheet">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <label id="eod-head" htmlFor="eod-note" className="font-display text-lg font-semibold tracking-[-0.02em]">
+          End-of-day note
+        </label>
+        <span className="text-[13px] text-muted" role="status">
+          {status === 'saved' ? 'Saved' : status === 'error' ? <span className="text-urg">Could not save the note. Try again.</span> : 'Shown on tomorrow’s Dashboard'}
+        </span>
+      </div>
+      <textarea
         id="eod-note"
         rows={3}
         value={note}
-        placeholder="Where am I leaving off today?"
+        placeholder="Where are you leaving off? What should tomorrow start with?"
         onChange={(e) => {
           setNote(e.target.value);
           setStatus('idle');
         }}
         onBlur={() => void save()}
+        className="mt-3 block w-full resize-y border-0 border-b border-line bg-transparent px-0 pb-2 text-[17px] leading-[1.6] text-text placeholder:text-muted focus-visible:border-focus focus-visible:outline-none"
       />
-      <span className="text-xs text-muted" role="status">
-        {status === 'saved' ? 'Saved' : status === 'error' ? 'Could not save the note. Try again.' : ''}
-      </span>
     </section>
   );
 }

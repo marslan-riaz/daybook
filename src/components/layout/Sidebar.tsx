@@ -58,28 +58,22 @@ export function Sidebar() {
   return (
     <nav aria-label="Main" className="flex w-[232px] shrink-0 flex-col gap-5 border-r border-line bg-side px-3 py-5">
       <div className="flex items-center gap-2.5 px-2.5">
-        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-          <rect width="26" height="26" rx="8" fill="#4F46E5" />
-          <path
-            d="M7.5 13.5l3.5 3.5 7.5-8"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span className="font-display text-[17px] font-semibold tracking-tight">{APP_NAME}</span>
+        <span aria-hidden="true" className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-accent text-on-accent">
+          <svg width="14" height="14" viewBox="0 0 14 14">
+            <path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="font-display text-[17px] font-semibold tracking-[-0.02em]">{APP_NAME}</span>
       </div>
 
       <button
         type="button"
         onClick={() => setSearchOpen(true)}
-        className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-panel px-2.5 text-left text-muted hover:text-text"
+        className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[8px] border border-line bg-panel px-2.5 text-left text-muted shadow-card transition-colors hover:border-line-strong hover:text-text"
       >
         <Search size={15} aria-hidden="true" />
         <span className="flex-1 text-[13px]">Search</span>
-        <kbd className="font-sans text-[11px] text-muted">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+        <kbd className="font-mono text-[11px] text-muted">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
@@ -93,19 +87,22 @@ export function Sidebar() {
               aria-current={active ? 'page' : undefined}
               onClick={() => navigate(target)}
               className={cn(
-                'flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left font-medium transition-colors',
-                active ? 'bg-soft text-atext' : 'text-text hover:bg-line/60',
+                'relative flex h-9 cursor-pointer items-center gap-2.5 rounded-[8px] border-0 px-2.5 text-left font-medium transition-colors',
+                active ? 'bg-panel text-text shadow-card' : 'bg-transparent text-muted hover:bg-raised hover:text-text',
               )}
             >
+              {active ? (
+                <span aria-hidden="true" className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-signal" />
+              ) : null}
               <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
               <span className="flex-1">{label}</span>
               {target === 'daily' && overdueCount > 0 ? (
-                <span className="text-xs text-urg" aria-label={`${overdueCount} overdue`}>
+                <span className="font-mono text-xs text-urg tabular-nums" aria-label={`${overdueCount} overdue`}>
                   {overdueCount}
                 </span>
               ) : null}
               {target === 'reminders' && dueCount > 0 ? (
-                <span className="text-xs text-urg" aria-label={`${dueCount} due`}>
+                <span className="font-mono text-xs text-urg tabular-nums" aria-label={`${dueCount} due`}>
                   {dueCount}
                 </span>
               ) : null}

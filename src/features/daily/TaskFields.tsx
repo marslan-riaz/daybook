@@ -71,8 +71,8 @@ export function TaskFields({ draft, onChange, autoFocusTitle }: TaskFieldsProps)
         />
       </Field>
 
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted" id={priorityLabelId}>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[13px] text-muted" id={priorityLabelId}>
           Priority
         </span>
         <div role="radiogroup" aria-labelledby={priorityLabelId} className="grid grid-cols-4 gap-1.5">

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { PriorityChip } from '@/components/PriorityChip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
+import { PageError, PageHeader, PageShell, RuledEmpty, SectionHead, Segmented, ruledList } from '@/components/ui/page';
 import { getRepositories } from '@/data';
 import { formatDayShort, formatLongDate, formatMinutes, formatStartTime, toDateKey, todayKey } from '@/domain/time';
 import type { Task } from '@/domain/types';
@@ -77,108 +78,94 @@ export function CompletedPage() {
   const today = todayKey();
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 font-display text-[30px] font-semibold tracking-tight">Completed Tasks</h1>
-          <span className="text-muted">
+    <PageShell>
+      <PageHeader
+        eyebrow={
+          <span className="font-mono tabular-nums">
             {total} {total === 1 ? 'task' : 'tasks'} · {formatMinutes(totalMinutes)} logged
           </span>
-        </div>
-      </div>
+        }
+        title="Completed Tasks"
+      />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {RANGES.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={range === value}
-            onClick={() => setRange(value)}
-            className={
-              range === value
-                ? 'h-[30px] cursor-pointer rounded-full border border-accent bg-soft px-3 text-[13px] font-semibold text-atext'
-                : 'h-[30px] cursor-pointer rounded-full border border-line bg-panel px-3 text-[13px] font-medium text-text hover:bg-raised'
-            }
-          >
-            {label}
-          </button>
-        ))}
-        <div className="flex-1" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented<Range> label="Period" value={range} options={RANGES} onChange={setRange} />
         <Input
           type="search"
           aria-label="Filter completed tasks"
           placeholder="Filter by text"
-          className="h-[30px] w-[220px]"
+          className="h-8 w-[240px]"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
 
-      {error ? (
-        <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-urg">
-          Could not load completed tasks: {error}
-        </p>
-      ) : null}
+      {error ? <PageError>Could not load completed tasks: {error}</PageError> : null}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className="grid items-start gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,7fr)_minmax(360px,5fr)]">
+        <div className="flex min-w-0 flex-col gap-10">
           {tasks === null ? (
             <p className="m-0 text-muted">Loading…</p>
           ) : groups.length === 0 ? (
-            <p className="m-0 rounded-[14px] border border-line bg-panel px-4 py-6 text-muted shadow-card">
-              {query ? 'No completed tasks match.' : 'Nothing completed in this period.'}
-            </p>
+            <RuledEmpty>{query ? 'No completed tasks match.' : 'Nothing completed in this period.'}</RuledEmpty>
           ) : (
             groups.map((group) => (
-              <section
-                key={group.day}
-                aria-label={formatLongDate(group.day)}
-                className="overflow-hidden rounded-[14px] border border-line bg-panel shadow-card"
-              >
-                <header className="flex items-center justify-between gap-2 border-b border-line bg-side px-4 py-2">
-                  <span className="text-sm font-semibold">
-                    {group.day === today ? 'Today' : formatLongDate(group.day)}
-                  </span>
-                  <span className="text-xs text-muted">
-                    {group.tasks.length} done · {formatMinutes(group.actual)}
-                  </span>
-                </header>
-                <ul className="m-0 list-none p-0">
-                  {group.tasks.map((task) => (
-                    <li
-                      key={task.id}
-                      className={cn(
-                        'flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0',
-                        task.id === selectedTaskId && 'bg-soft',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => select(task.id === selectedTaskId ? null : task.id)}
-                        className="flex min-w-0 flex-[1_1_200px] cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left"
+              <section key={group.day} aria-label={formatLongDate(group.day)}>
+                <SectionHead
+                  title={group.day === today ? 'Today' : formatLongDate(group.day)}
+                  aside={
+                    <span className="font-mono tabular-nums">
+                      {group.tasks.length} done · {formatMinutes(group.actual)}
+                    </span>
+                  }
+                />
+                <ul className={cn(ruledList, 'mt-2.5')}>
+                  {group.tasks.map((task) => {
+                    const selected = task.id === selectedTaskId;
+                    return (
+                      <li
+                        key={task.id}
+                        className={cn(
+                          'relative grid grid-cols-[4.75rem_minmax(0,1fr)_auto_auto_auto] items-center gap-x-3.5 border-b border-line py-2.5 pr-1 pl-1 transition-colors hover:bg-raised',
+                          selected && 'bg-raised',
+                        )}
                       >
-                        <span className="truncate font-medium">{task.title}</span>
-                        <span className="text-xs text-muted">
-                          {[
-                            task.completedAt ? `Done ${formatStartTime(new Date(task.completedAt).toTimeString().slice(0, 5))}` : '',
-                            task.taskDate && task.taskDate !== group.day ? `planned ${formatDayShort(task.taskDate)}` : '',
-                            task.taskDate === null ? 'unscheduled' : '',
-                            task.category,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                        {selected ? (
+                          <span aria-hidden="true" className="absolute top-2 bottom-2 -left-px w-[2px] rounded-full bg-signal" />
+                        ) : null}
+                        <span className="pl-2 font-mono text-[13px] text-muted tabular-nums">
+                          <span className="sr-only">Done </span>
+                          {task.completedAt ? formatStartTime(new Date(task.completedAt).toTimeString().slice(0, 5)) : '—'}
                         </span>
-                      </button>
-                      <PriorityChip priority={task.priority} />
-                      <span className="w-28 text-right text-[13px] tabular-nums">
-                        {formatMinutes(task.actualMinutes)} <span className="text-muted">/ {formatMinutes(task.estimatedMinutes)}</span>
-                      </span>
-                      <Button size="sm" onClick={() => void toggleComplete(task)}>
-                        <RotateCcw size={13} aria-hidden="true" />
-                        Reopen
-                      </Button>
-                    </li>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => select(selected ? null : task.id)}
+                          aria-expanded={selected}
+                          className="flex min-w-0 cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left text-text"
+                        >
+                          <span className="truncate text-[15px] font-medium">{task.title}</span>
+                          {(() => {
+                            const meta = [
+                              task.taskDate && task.taskDate !== group.day ? `planned ${formatDayShort(task.taskDate)}` : '',
+                              task.taskDate === null ? 'unscheduled' : '',
+                              task.category,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
+                            return meta ? <span className="truncate text-[13px] text-muted">{meta}</span> : null;
+                          })()}
+                        </button>
+                        <PriorityChip priority={task.priority} />
+                        <span className="w-[6.5rem] text-right font-mono text-[13px] tabular-nums">
+                          {formatMinutes(task.actualMinutes)} <span className="text-muted">/ {formatMinutes(task.estimatedMinutes)}</span>
+                        </span>
+                        <Button size="sm" variant="soft" onClick={() => void toggleComplete(task)}>
+                          <RotateCcw size={13} aria-hidden="true" />
+                          Reopen
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))
@@ -186,6 +173,6 @@ export function CompletedPage() {
         </div>
         {selected ? <TaskDetailPanel task={selected} /> : null}
       </div>
-    </div>
+    </PageShell>
   );
 }

@@ -25,7 +25,7 @@ export function RepeatPicker({ value, date, onChange }: RepeatPickerProps) {
             const kind = e.target.value;
             onChange(kind === 'none' || !date ? null : defaultRule(kind as TaskRepeatKind, date));
           }}
-          className="h-9 rounded-lg border border-line bg-bg px-2 text-sm text-text disabled:opacity-60"
+          className="h-9 rounded-[7px] border border-line bg-bg px-2 text-sm text-text hover:border-line-strong disabled:opacity-60"
         >
           <option value="none">Does not repeat</option>
           {TASK_REPEAT_KINDS.map((kind) => (

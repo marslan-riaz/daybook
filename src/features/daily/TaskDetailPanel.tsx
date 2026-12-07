@@ -51,19 +51,19 @@ export function TaskDetailPanel({ task }: { task: Task }) {
   return (
     <aside
       aria-label="Task details"
-      className="flex min-w-0 flex-col gap-4 rounded-[14px] border border-line bg-panel p-6 shadow-card"
+      className="flex min-w-0 flex-col gap-5 rounded-[8px] bg-panel p-7 shadow-sheet xl:sticky xl:top-0"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 font-display text-base font-semibold">Task details</h2>
-        <Button size="icon" aria-label="Close details" onClick={() => select(null)}>
+        <h2 className="m-0 font-display text-lg font-semibold tracking-[-0.02em]">Task details</h2>
+        <Button size="icon" variant="ghost" aria-label="Close details" onClick={() => select(null)}>
           <X size={14} aria-hidden="true" />
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-soft px-3.5 py-3">
-        <div className="flex flex-col">
-          <span className="text-xs font-semibold text-atext">{running ? 'Timer running' : 'Timer'}</span>
-          <span className="font-display text-[22px] font-semibold tabular-nums">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-y border-line py-4">
+        <div className="flex flex-col gap-1">
+          <span className={running ? 'text-[13px] font-medium text-signal-ink' : 'text-[13px] text-muted'}>{running ? 'Timer running' : 'Timer'}</span>
+          <span className="font-mono text-[28px] leading-none tabular-nums">
             {formatClock(running && task.timerStartedAt ? elapsedSeconds(task.timerStartedAt, now) : 0)}
           </span>
         </div>
@@ -83,13 +83,13 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       <TaskFields draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
 
       {problems.length > 0 ? (
-        <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg">
+        <p role="alert" className="m-0 rounded-[7px] bg-urg-bg px-3 py-2 text-[13px] text-urg">
           {problems.join(' ')}
         </p>
       ) : null}
 
       {askScope ? (
-        <div role="group" aria-label="Apply changes to" className="flex flex-wrap items-center justify-end gap-2 rounded-[10px] bg-soft px-3 py-2.5">
+        <div role="group" aria-label="Apply changes to" className="flex flex-wrap items-center justify-end gap-2 rounded-[8px] bg-raised px-3 py-2.5">
           <span className="flex-1 text-[13px]">This task repeats. Apply the changes to:</span>
           <Button size="sm" onClick={() => setAskScope(false)}>
             Cancel

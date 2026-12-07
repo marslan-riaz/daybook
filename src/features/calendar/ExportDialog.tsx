@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/page';
 import { getRepositories } from '@/data';
 import {
   RANGE_PRESET_LABEL,
@@ -106,30 +107,17 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         description="One row per task, with estimated and actual hours and a total."
         className="w-[min(580px,94vw)]"
       >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Period">
-            {PRESETS.map((value) => (
-              <Button
-                key={value}
-                size="sm"
-                role="radio"
-                aria-checked={preset === value}
-                variant={preset === value ? 'selected' : 'default'}
-                onClick={() => choosePreset(value)}
-              >
-                {RANGE_PRESET_LABEL[value]}
-              </Button>
-            ))}
-            <Button
-              size="sm"
-              role="radio"
-              aria-checked={preset === 'custom'}
-              variant={preset === 'custom' ? 'selected' : 'default'}
-              onClick={() => setPreset('custom')}
-            >
-              Custom
-            </Button>
-          </div>
+        <div className="flex flex-col gap-5">
+          <Segmented<RangePreset | 'custom'>
+            label="Period"
+            value={preset}
+            onChange={(value) => (value === 'custom' ? setPreset('custom') : choosePreset(value))}
+            className="flex-wrap self-start"
+            options={[
+              ...PRESETS.map((value) => ({ value, label: RANGE_PRESET_LABEL[value] })),
+              { value: 'custom' as const, label: 'Custom' },
+            ]}
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="From">
@@ -153,16 +141,16 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               />
             </Field>
           </div>
-          {!validRange ? <span className="text-xs text-urg">Pick a start date on or before the end date.</span> : null}
+          {!validRange ? <span className="-mt-2 text-[13px] text-urg">Pick a start date on or before the end date.</span> : null}
 
           <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-            <legend className="mb-1 text-xs font-medium text-muted">Include</legend>
-            <div className="grid grid-cols-2 gap-1.5">
+            <legend className="mb-2 text-[13px] text-muted">Include</legend>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2">
               {(Object.keys(INCLUDE_LABEL) as (keyof Include)[]).map((key) => (
-                <label key={key} className="flex items-center gap-2 text-sm">
+                <label key={key} className="flex cursor-pointer items-center gap-2 text-[14px]">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-accent"
+                    className="h-4 w-4 cursor-pointer accent-accent"
                     checked={include[key]}
                     onChange={(e) => setInclude((i) => ({ ...i, [key]: e.target.checked }))}
                   />
@@ -172,7 +160,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             </div>
           </fieldset>
 
-          <p className="m-0 rounded-lg bg-soft px-3 py-2 text-[13px] text-atext">
+          <p className="m-0 border-y border-t-line-strong border-b-line py-3 font-mono text-[13px] text-text tabular-nums">
             {!validRange
               ? '—'
               : tasks === null
@@ -186,7 +174,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           {message ? (
             <p
               role={message.error ? 'alert' : 'status'}
-              className={message.error ? 'm-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg' : 'm-0 text-[13px] break-all text-muted'}
+              className={message.error ? 'm-0 rounded-[8px] bg-urg-bg px-3 py-2 text-[13px] text-urg' : 'm-0 font-mono text-[12px] break-all text-muted'}
             >
               {message.text}
             </p>

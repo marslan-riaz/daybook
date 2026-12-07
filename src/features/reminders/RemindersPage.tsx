@@ -1,6 +1,7 @@
 import { BellPlus, ChevronDown, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { PageHeader, PageShell, SectionHead, Segmented, ruledList } from '@/components/ui/page';
 import { reminderBucket, sortByDue, toLocalDateTime, typeColor, typeOptions, type ReminderBucket } from '@/domain/reminders';
 import { TagDot } from '@/components/Tag';
 import { cn } from '@/lib/utils';
@@ -77,81 +78,68 @@ export function RemindersPage() {
     };
   }, [focusId, reminders, clearFocus]);
 
+  const typeFilter = [{ value: 'all', label: 'All' }, ...typeOptions(types)].map(({ value, label }) => ({
+    value,
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        {value !== 'all' ? <TagDot color={typeColor(value, types)} /> : null}
+        {label}
+        {openCounts[value] ? <span className="font-mono text-[12px] font-normal text-muted tabular-nums">{openCounts[value]}</span> : null}
+      </span>
+    ),
+  }));
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 font-display text-[30px] font-semibold tracking-tight">Reminders</h1>
-          <span className="text-muted">
-            Emails, conversations and meetings to follow up on. Daybook only reminds you; it never sends anything.
-          </span>
-        </div>
-        <Button variant="primary" onClick={() => openAddReminder(todayKey())}>
-          <BellPlus size={15} aria-hidden="true" />
-          Add reminder
-        </Button>
-      </div>
+    <PageShell className="max-w-[960px]">
+      <PageHeader
+        eyebrow="Emails, conversations and meetings to follow up on. Daybook only reminds you; it never sends anything."
+        title="Reminders"
+        actions={
+          <Button variant="primary" onClick={() => openAddReminder(todayKey())}>
+            <BellPlus size={15} aria-hidden="true" />
+            Add reminder
+          </Button>
+        }
+      />
 
-      <div role="radiogroup" aria-label="Type" className="flex flex-wrap gap-2">
-        {[{ value: 'all', label: 'All' }, ...typeOptions(types)].map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={type === value}
-            onClick={() => setType(value)}
-            className={
-              type === value
-                ? 'inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-accent bg-soft px-3 text-[13px] font-semibold text-atext'
-                : 'inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-panel px-3 text-[13px] font-medium text-text hover:border-line-strong hover:bg-raised'
-            }
-          >
-            {value !== 'all' ? <TagDot color={typeColor(value, types)} /> : null}
-            {label}
-            {openCounts[value] ? <span className="text-xs font-normal text-muted tabular-nums">{openCounts[value]}</span> : null}
-          </button>
-        ))}
-      </div>
+      <Segmented<ReminderType | 'all'> label="Type" value={type} options={typeFilter} onChange={setType} className="flex-wrap self-start" />
 
-      <div className="flex max-w-3xl flex-col gap-5">
+      <div className="flex flex-col gap-10">
         {SECTIONS.map(({ bucket, title, empty, collapsible }) => {
           const list = groups[bucket];
           if (collapsible && list.length === 0) return null;
           if (bucket === 'snoozed' && list.length === 0) return null;
           const expanded = !collapsible || open[bucket];
+          const headId = `reminders-${bucket}-head`;
+          const urgent = bucket === 'due' && list.length > 0;
           return (
-            <section key={bucket} aria-label={title} className="overflow-hidden rounded-[14px] border border-line bg-panel shadow-card">
-              <button
-                type="button"
-                disabled={!collapsible}
-                aria-expanded={expanded}
-                onClick={() => setOpen((o) => ({ ...o, [bucket]: !o[bucket] }))}
-                className="flex w-full items-center gap-2 border-0 border-b border-line bg-transparent px-4 py-2.5 text-left enabled:cursor-pointer"
-              >
-                {collapsible ? (
-                  expanded ? (
-                    <ChevronDown size={14} aria-hidden="true" />
+            <section key={bucket} aria-labelledby={headId}>
+              <SectionHead
+                id={headId}
+                title={
+                  collapsible ? (
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setOpen((o) => ({ ...o, [bucket]: !o[bucket] }))}
+                      className="-ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent px-1 font-[inherit] text-[length:inherit] text-text"
+                    >
+                      {expanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                      {title}
+                    </button>
                   ) : (
-                    <ChevronRight size={14} aria-hidden="true" />
+                    title
                   )
-                ) : null}
-                <span className="text-sm font-semibold">
-                  {title}
-                </span>
-                <span
-                  className={cn(
-                    'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums',
-                    bucket === 'due' && list.length > 0 ? 'bg-urg-bg text-urg' : 'bg-raised text-muted',
-                  )}
-                >
-                  {list.length}
-                </span>
-              </button>
-              {expanded ? <ReminderList reminders={list} empty={empty} compact={false} highlightId={focusId} /> : null}
+                }
+                aside={<span className={cn('font-mono tabular-nums', urgent && 'font-medium text-urg')}>{urgent ? `${list.length} due` : list.length}</span>}
+              />
+              <div className={cn(ruledList, 'mt-2.5')}>
+                {expanded ? <ReminderList reminders={list} empty={empty} compact={false} highlightId={focusId} /> : null}
+              </div>
             </section>
           );
         })}
       </div>
-    </div>
+    </PageShell>
   );
 }

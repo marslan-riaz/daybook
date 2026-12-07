@@ -77,7 +77,7 @@ export default function App() {
       <Sidebar />
       <main key={displayKey} className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-8">
         {error ? (
-          <div role="alert" className="mb-5 flex items-center gap-3 rounded-lg border border-urg bg-urg-bg px-3 py-2 text-urg">
+          <div role="alert" className="mx-auto mb-6 flex w-full max-w-[1240px] items-center gap-3 rounded-[8px] bg-urg-bg px-4 py-2.5 text-urg">
             <span className="flex-1">{error}</span>
             <button
               type="button"

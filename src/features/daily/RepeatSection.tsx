@@ -49,7 +49,7 @@ export function RepeatSection({ task }: { task: Task }) {
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-[10px] border border-line px-3.5 py-3">
+    <div className="flex flex-col gap-2 border-t border-line pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <Repeat size={14} className="text-muted" aria-hidden="true" />
         <span className="flex-1 text-[13px]">

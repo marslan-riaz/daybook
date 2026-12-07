@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/field';
+import { PageError, PageHeader, PageShell, SectionHead, Sheet } from '@/components/ui/page';
 import { getRepositories } from '@/data';
 import { findDuplicates, parseQuickImport, type ImportItem } from '@/domain/quickImport';
 import { followUpDraft, isOpenReminder } from '@/domain/reminders';
@@ -122,26 +123,26 @@ export function QuickImportPage() {
   const weekLabel = (start: string) => `Week of ${formatDayMonth(start)}`;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="m-0 font-display text-[30px] font-semibold tracking-tight">Quick Import</h1>
-        <p className="m-0 text-muted">
-          Paste your plan. Numbered lines become tasks in Unscheduled; lines under “Followups” become reminders that repeat
-          every day until you get a reply. A number in brackets <code>(8)</code> or <code>- 24 hours</code> is the estimate.
+    <PageShell className="max-w-[1040px] gap-10">
+      <PageHeader eyebrow="Paste a plan, check it, add it" title="Quick Import">
+        <p className="m-0 mt-1 max-w-[680px] text-[14px] text-muted">
+          Numbered lines become tasks in Unscheduled; lines under “Followups” become reminders that repeat every day until
+          you get a reply. A number in brackets <code className="font-mono text-[13px] text-text">(8)</code> or{' '}
+          <code className="font-mono text-[13px] text-text">- 24 hours</code> is the estimate.
         </p>
-      </div>
+      </PageHeader>
 
       {result ? (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-4 py-3">
-          <CheckCircle2 size={16} className="text-ok" aria-hidden="true" />
-          <span className="flex-1">{result}</span>
-          <Button size="sm" onClick={() => navigate('weekly')}>
+        <div role="status" className="flex flex-wrap items-center gap-3 border-y border-line py-3">
+          <CheckCircle2 size={16} className="text-signal" aria-hidden="true" />
+          <span className="flex-1 text-[15px] font-medium">{result}</span>
+          <Button size="sm" variant="soft" onClick={() => navigate('weekly')}>
             Open Weekly Tasks
           </Button>
         </div>
       ) : null}
 
-      <section aria-label="Paste" className="flex flex-col gap-3 rounded-[14px] border border-line bg-panel p-5 shadow-card">
+      <Sheet aria-label="Paste" className="flex flex-col gap-4">
         <Textarea
           rows={12}
           value={text}
@@ -162,7 +163,7 @@ export function QuickImportPage() {
                 setWeekStart(e.target.value);
                 setRows(null);
               }}
-              className="h-[30px] rounded-[9px] border border-line bg-panel px-2 text-[13px] font-medium text-text"
+              className="h-8 cursor-pointer rounded-[7px] border border-line bg-panel px-2 text-[13px] font-medium text-text hover:border-line-strong"
             >
               <option value={thisWeek}>This week ({weekLabel(thisWeek)})</option>
               <option value={shiftDateKey(thisWeek, 7)}>Next week ({weekLabel(shiftDateKey(thisWeek, 7))})</option>
@@ -173,103 +174,116 @@ export function QuickImportPage() {
             Preview
           </Button>
         </div>
-      </section>
+      </Sheet>
 
-      {problem ? (
-        <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg">
-          {problem}
-        </p>
-      ) : null}
+      {problem ? <PageError>{problem}</PageError> : null}
 
       {rows ? (
-        <section aria-label="Preview" className="flex flex-col gap-3">
+        <section aria-labelledby="preview-head" className="flex flex-col gap-3">
+          <SectionHead
+            id="preview-head"
+            title="Preview"
+            aside={
+              <span className="font-mono tabular-nums">
+                {rows.length} {rows.length === 1 ? 'line' : 'lines'}
+              </span>
+            }
+          />
+
           {counts.duplicates > 0 ? (
-            <div role="alert" className="flex items-start gap-2 rounded-lg border border-high bg-high-bg px-3 py-2 text-high">
+            <div role="alert" className="flex items-start gap-2 rounded-[8px] bg-high-bg px-4 py-3 text-[14px] text-high">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                {counts.duplicates} {counts.duplicates === 1 ? 'line looks like a duplicate' : 'lines look like duplicates'} and{' '}
+                <span className="font-mono font-semibold tabular-nums">{counts.duplicates}</span>{' '}
+                {counts.duplicates === 1 ? 'line looks like a duplicate' : 'lines look like duplicates'} and{' '}
                 {counts.duplicates === 1 ? 'is' : 'are'} not ticked. Tick one to add it anyway.
               </span>
             </div>
           ) : null}
 
-          <div className="overflow-hidden rounded-[14px] border border-line bg-panel shadow-card">
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead className="bg-side text-xs text-muted">
-                <tr>
-                  <th className="w-10 px-3 py-2 font-medium">
-                    <span className="sr-only">Add</span>
-                  </th>
-                  <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="w-40 px-3 py-2 font-medium">Becomes</th>
-                  <th className="w-24 px-3 py-2 font-medium">Estimate</th>
-                  <th className="w-32 px-3 py-2 font-medium">Priority</th>
+          <table className="w-full border-collapse border-t border-line-strong text-left">
+            <thead className="text-[13px] text-muted">
+              <tr className="border-b border-line">
+                <th className="w-10 py-2 pr-3 pl-1 font-normal">
+                  <span className="sr-only">Add</span>
+                </th>
+                <th className="py-2 pr-3 font-normal">Item</th>
+                <th className="w-40 py-2 pr-3 font-normal">Becomes</th>
+                <th className="w-24 py-2 pr-3 font-normal">Estimate</th>
+                <th className="w-32 py-2 pr-1 font-normal">Priority</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={`${row.line}-${row.title}`}
+                  className={cn('border-b border-line transition-colors hover:bg-raised', !row.checked && 'text-muted')}
+                >
+                  <td className="py-2.5 pr-3 pl-1 align-top">
+                    <input
+                      type="checkbox"
+                      checked={row.checked}
+                      aria-label={`Add ${row.title}`}
+                      onChange={(e) => update(index, { checked: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 accent-signal"
+                    />
+                  </td>
+                  <td className="py-2.5 pr-3 align-top">
+                    <div className="flex flex-col gap-0.5">
+                      <span className={cn('text-[15px] font-medium', row.checked ? 'text-text' : 'text-muted')}>{row.title}</span>
+                      {row.duplicate ? (
+                        <span className="flex items-center gap-1 text-[13px] text-high">
+                          <AlertTriangle size={12} aria-hidden="true" />
+                          Duplicate: {row.duplicate}
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="py-2.5 pr-3 align-top text-[13px] whitespace-nowrap text-muted">
+                    {row.kind === 'task' ? 'Task · Unscheduled' : 'Reminder · daily'}
+                  </td>
+                  <td className="py-2.5 pr-3 align-top font-mono text-[13px] tabular-nums">
+                    {row.kind === 'task' ? (row.estimatedMinutes > 0 ? formatMinutes(row.estimatedMinutes) : 'None') : '—'}
+                  </td>
+                  <td className="py-2 pr-1 align-top text-[13px]">
+                    {row.kind === 'task' ? (
+                      <select
+                        value={row.priority}
+                        aria-label={`Priority for ${row.title}`}
+                        onChange={(e) => update(index, { priority: e.target.value as Priority })}
+                        className="h-8 cursor-pointer rounded-[7px] border border-line bg-panel px-1.5 text-[13px] text-text hover:border-line-strong"
+                      >
+                        {PRIORITIES.map((p) => (
+                          <option key={p} value={p}>
+                            {PRIORITY_LABEL[p]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr key={`${row.line}-${row.title}`} className={cn('border-t border-line', !row.checked && 'text-muted')}>
-                    <td className="px-3 py-2 align-top">
-                      <input
-                        type="checkbox"
-                        checked={row.checked}
-                        aria-label={`Add ${row.title}`}
-                        onChange={(e) => update(index, { checked: e.target.checked })}
-                        className="h-4 w-4 accent-accent"
-                      />
-                    </td>
-                    <td className="px-3 py-2 align-top">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-medium text-text">{row.title}</span>
-                        {row.duplicate ? (
-                          <span className="flex items-center gap-1 text-xs text-high">
-                            <AlertTriangle size={12} aria-hidden="true" />
-                            Duplicate: {row.duplicate}
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 align-top whitespace-nowrap">{row.kind === 'task' ? 'Task · Unscheduled' : 'Reminder · daily'}</td>
-                    <td className="px-3 py-2 align-top tabular-nums">
-                      {row.kind === 'task' ? (row.estimatedMinutes > 0 ? formatMinutes(row.estimatedMinutes) : 'None') : '—'}
-                    </td>
-                    <td className="px-3 py-2 align-top">
-                      {row.kind === 'task' ? (
-                        <select
-                          value={row.priority}
-                          aria-label={`Priority for ${row.title}`}
-                          onChange={(e) => update(index, { priority: e.target.value as Priority })}
-                          className="h-[28px] rounded-[8px] border border-line bg-panel px-1.5 text-[13px] text-text"
-                        >
-                          {PRIORITIES.map((p) => (
-                            <option key={p} value={p}>
-                              {PRIORITY_LABEL[p]}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
 
           {ignored.length > 0 ? (
-            <p className="m-0 text-xs text-muted">
+            <p className="m-0 text-[13px] text-muted">
               Skipped {ignored.length} unnumbered {ignored.length === 1 ? 'line' : 'lines'}:{' '}
               {ignored.map((l) => `line ${l.line} “${l.text}”`).join(', ')}
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
             <span className="text-[13px] text-muted">
-              {counts.tasks} {counts.tasks === 1 ? 'task' : 'tasks'} and {counts.reminders}{' '}
+              <span className="font-mono tabular-nums">{counts.tasks}</span> {counts.tasks === 1 ? 'task' : 'tasks'} and{' '}
+              <span className="font-mono tabular-nums">{counts.reminders}</span>{' '}
               {counts.reminders === 1 ? 'reminder' : 'reminders'} will be added to {weekLabel(weekStart).toLowerCase()}.
             </span>
-            <Button onClick={() => setRows(null)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setRows(null)}>
+              Cancel
+            </Button>
             <Button
               variant="primary"
               disabled={busy || counts.tasks + counts.reminders === 0}
@@ -280,6 +294,6 @@ export function QuickImportPage() {
           </div>
         </section>
       ) : null}
-    </div>
+    </PageShell>
   );
 }

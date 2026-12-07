@@ -33,8 +33,8 @@ export function TypePicker({ value, onChange }: { value: ReminderType; onChange:
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-muted" id={labelId}>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] text-muted" id={labelId}>
         Type
       </span>
       <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-1.5">
@@ -51,20 +51,20 @@ export function TypePicker({ value, onChange }: { value: ReminderType; onChange:
           </Button>
         ))}
         {!adding ? (
-          <Button size="sm" variant="ghost" className="text-atext" onClick={() => setAdding(true)}>
+          <Button size="sm" variant="ghost" className="text-muted hover:text-text" onClick={() => setAdding(true)}>
             <Plus size={13} aria-hidden="true" />
             New type
           </Button>
         ) : null}
       </div>
       {adding ? (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Input
             autoFocus
             aria-label="New type name"
             placeholder="e.g. Approval, Phone call"
             maxLength={TYPE_NAME_MAX}
-            className="h-8 w-[220px]"
+            className="h-[30px] w-[220px]"
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -95,7 +95,7 @@ export function TypePicker({ value, onChange }: { value: ReminderType; onChange:
           >
             Cancel
           </Button>
-          {problem ? <span className="w-full text-xs text-urg">{problem}</span> : null}
+          {problem ? <span className="w-full text-[13px] text-urg">{problem}</span> : null}
         </div>
       ) : null}
     </div>

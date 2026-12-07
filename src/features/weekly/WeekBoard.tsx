@@ -42,9 +42,9 @@ function TaskCardBody({ task, weekStart, dragging }: { task: Task; weekStart: Da
   return (
     <div
       className={cn(
-        'flex items-start gap-2 rounded-[9px] border border-line bg-panel px-2 py-1.5 hover:border-line-strong',
-        done && 'bg-transparent',
-        dragging && 'shadow-lg ring-2 ring-accent',
+        'flex cursor-grab items-start gap-2 rounded-[8px] bg-panel px-2.5 py-2 shadow-card transition-colors hover:bg-raised',
+        done && 'bg-transparent shadow-none',
+        dragging && 'cursor-grabbing shadow-sheet',
       )}
     >
       <Checkbox
@@ -56,13 +56,16 @@ function TaskCardBody({ task, weekStart, dragging }: { task: Task; weekStart: Da
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
           title={task.title}
-          className={cn('line-clamp-2 text-[13px] leading-snug font-medium break-words', done && 'text-muted line-through')}
+          className={cn(
+            'line-clamp-2 text-[13px] leading-snug font-medium break-words',
+            done && 'text-muted line-through decoration-line-strong',
+          )}
         >
           {task.title}
         </span>
         {done ||
         !(task.estimatedMinutes > 0 || task.seriesId || carried || task.priority === 'urgent' || task.priority === 'high') ? null : (
-          <div className="flex items-center gap-1.5 text-[11px] text-muted">
+          <div className="flex items-center gap-1.5 text-[12px] text-muted">
             <span
               className={cn('h-1.5 w-1.5 shrink-0 rounded-full', PRIORITY_DOT[task.priority])}
               title={`${PRIORITY_LABEL[task.priority]} priority`}
@@ -71,9 +74,11 @@ function TaskCardBody({ task, weekStart, dragging }: { task: Task; weekStart: Da
             {task.priority === 'urgent' || task.priority === 'high' ? (
               <span className={task.priority === 'urgent' ? 'text-urg' : 'text-high'}>{PRIORITY_LABEL[task.priority]}</span>
             ) : null}
-            {task.estimatedMinutes > 0 ? <span className="tabular-nums">{formatMinutes(task.estimatedMinutes)}</span> : null}
+            {task.estimatedMinutes > 0 ? <span className="font-mono tabular-nums">{formatMinutes(task.estimatedMinutes)}</span> : null}
             {task.seriesId ? <Repeat size={10} aria-label="Repeats" /> : null}
-            {carried ? <span className="truncate text-high">from {formatDayMonth(task.weekStart)}</span> : null}
+            {carried ? <span className="truncate text-high">
+                from <span className="font-mono tabular-nums">{formatDayMonth(task.weekStart)}</span>
+              </span> : null}
           </div>
         )}
       </div>
@@ -95,7 +100,7 @@ function SortableCard({ task, weekStart, selected }: { task: Task; weekStart: Da
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn('list-none rounded-[10px]', isDragging && 'opacity-40', selected && 'ring-2 ring-atext')}
+      className={cn('list-none rounded-[8px]', isDragging && 'opacity-40', selected && 'ring-2 ring-signal')}
       {...attributes}
       {...listeners}
       aria-roledescription="Draggable task"
@@ -141,20 +146,20 @@ function Column({
     <section
       aria-label={title}
       className={cn(
-        'flex w-[220px] shrink-0 flex-col gap-1.5 rounded-[14px] border bg-side p-1.5',
-        isToday ? 'border-accent' : 'border-line',
-        off && !isToday && 'bg-bg',
+        'relative flex w-[224px] shrink-0 flex-col gap-2 overflow-hidden rounded-[8px] bg-side p-2',
+        off && !isToday && 'bg-bg ring-1 ring-line ring-inset',
       )}
     >
-      <header className="flex items-start justify-between gap-2 px-1.5 pt-1">
-        <div className="flex flex-col">
-          <span className={cn('flex items-center gap-1.5 text-[13px] font-semibold', isToday && 'text-atext')}>
+      {isToday ? <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-signal" /> : null}
+      <header className="flex items-start justify-between gap-2 px-1 pt-1">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className={cn('flex flex-wrap items-center gap-1.5 text-[15px] font-medium', isToday && 'text-signal-ink')}>
             {title}
-            {isToday ? <span className="rounded-full bg-soft px-1.5 text-[10px] font-semibold text-atext">Today</span> : null}
+            {isToday ? <span className="text-[12px] font-medium">Today</span> : null}
             {off ? (
               <span
                 className={cn(
-                  'rounded-full px-1.5 text-[10px] font-semibold',
+                  'rounded-[6px] px-1.5 text-[11px] font-medium',
                   off.leave ? 'bg-warn-bg text-warn' : 'bg-raised text-muted',
                 )}
               >
@@ -162,16 +167,19 @@ function Column({
               </span>
             ) : null}
           </span>
-          <span className="text-[11px] text-muted">{subtitle}</span>
+          <span className="font-mono text-[12px] text-muted tabular-nums">{subtitle}</span>
         </div>
-        <span className="text-[11px] text-muted tabular-nums" title={`${pending.length} to do, ${formatMinutes(minutes)} estimated`}>
+        <span
+          className="pt-0.5 font-mono text-[12px] whitespace-nowrap text-muted tabular-nums"
+          title={`${pending.length} to do, ${formatMinutes(minutes)} estimated`}
+        >
           {pending.length > 0 ? `${pending.length} · ${formatMinutes(minutes)}` : ''}
         </span>
       </header>
       <SortableContext id={id} items={visible.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul
           ref={setNodeRef}
-          className={cn('m-0 flex min-h-10 flex-col gap-1 rounded-[10px] p-0 transition-colors', isOver && 'bg-soft')}
+          className={cn('m-0 flex min-h-12 flex-col gap-1.5 rounded-[8px] p-0 transition-colors', isOver && 'bg-raised ring-1 ring-line-strong')}
         >
           {visible.map((task) => (
             <SortableCard key={task.id} task={task} weekStart={weekStart} selected={task.id === selectedId} />
@@ -183,16 +191,16 @@ function Column({
           type="button"
           aria-expanded={showDone}
           onClick={() => setShowDone((v) => !v)}
-          className="flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-xs text-muted hover:bg-panel hover:text-text"
+          className="flex cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent px-1.5 py-1 text-left text-[13px] text-muted hover:bg-raised hover:text-text"
         >
-          <CheckCheck size={13} className="text-ok" aria-hidden="true" />
+          <CheckCheck size={13} className="text-signal" aria-hidden="true" />
           {showDone ? 'Hide done' : `${done.length} done`}
         </button>
       ) : null}
       <button
         type="button"
         onClick={onAdd}
-        className="flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-xs text-muted opacity-70 hover:bg-panel hover:text-atext hover:opacity-100"
+        className="flex cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent px-1.5 py-1 text-left text-[13px] text-muted hover:bg-raised hover:text-text"
       >
         <Plus size={13} aria-hidden="true" />
         Add task
@@ -305,7 +313,7 @@ export function WeekBoard({ weekStart, days, tasks, unscheduledFooter }: WeekBoa
         setBoard(fromData);
       }}
     >
-      <div className="flex items-start gap-3 overflow-x-auto pb-3">
+      <div className="flex items-start gap-2.5 overflow-x-auto pb-3">
         <Column
           id={UNSCHEDULED}
           title="Unscheduled"

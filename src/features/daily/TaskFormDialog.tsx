@@ -80,7 +80,7 @@ export function TaskFormDialog() {
           <RepeatPicker value={draft.taskDate ? repeat : null} date={draft.taskDate} onChange={setRepeat} />
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted">Images</span>
+            <span className="text-[13px] text-muted">Images</span>
             {images.length > 0 ? (
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {images.map((image, index) => (
@@ -105,12 +105,12 @@ export function TaskFormDialog() {
           </div>
 
           {problems.length > 0 ? (
-            <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg">
+            <p role="alert" className="m-0 rounded-[7px] bg-urg-bg px-3 py-2 text-[13px] text-urg">
               {problems.join(' ')}
             </p>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button onClick={close}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={saving}>
               {saving ? 'Adding…' : 'Add task'}

@@ -14,6 +14,7 @@ import { addMonths, endOfMonth, format, startOfMonth } from 'date-fns';
 import { Bell, CalendarOff, ChevronLeft, ChevronRight, FileSpreadsheet, Plus, Repeat } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { PageHeader, PageShell, Segmented, TextLink } from '@/components/ui/page';
 import { getRepositories } from '@/data';
 import { isOpenReminder } from '@/domain/reminders';
 import {
@@ -92,23 +93,25 @@ function Chip({ item, large, onOpen, overlay }: { item: Item; large?: boolean; o
       onClick={onOpen}
       title={title}
       className={cn(
-        'flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-0 px-1.5 text-left',
-        large ? 'py-1.5 text-[13px]' : 'py-0.5 text-xs',
-        item.kind === 'reminder' ? 'bg-soft text-atext' : 'bg-panel text-text hover:bg-raised',
+        'flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 px-1.5 text-left transition-colors',
+        large ? 'py-1.5 text-[13px]' : 'py-[3px] text-[12px]',
+        item.kind === 'reminder' ? 'bg-soft text-atext hover:bg-raised' : 'bg-transparent text-text hover:bg-raised',
         isDragging && 'opacity-40',
-        overlay && 'shadow-lg ring-2 ring-accent',
+        overlay && 'bg-panel shadow-sheet',
       )}
     >
       {item.kind === 'task' ? (
-        <span className={cn('h-2 w-2 shrink-0 rounded-full', DOT[item.task.priority])} aria-hidden="true" />
+        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', DOT[item.task.priority])} aria-hidden="true" />
       ) : (
         <Bell size={11} className="shrink-0" aria-label="Reminder" />
       )}
-      {time ? <span className="shrink-0 text-muted tabular-nums">{formatStartTime(time)}</span> : null}
-      <span className={cn('truncate', done && 'text-muted line-through')}>{title}</span>
+      {time ? <span className="shrink-0 font-mono text-muted tabular-nums">{formatStartTime(time)}</span> : null}
+      <span className={cn('truncate', large && 'font-medium', done && 'font-normal text-muted line-through decoration-line-strong')}>
+        {title}
+      </span>
       {item.kind === 'task' && item.task.seriesId ? <Repeat size={10} className="shrink-0 text-muted" aria-label="Repeats" /> : null}
       {large && item.kind === 'task' && item.task.estimatedMinutes > 0 ? (
-        <span className="ml-auto shrink-0 text-muted tabular-nums">{formatMinutes(item.task.estimatedMinutes)}</span>
+        <span className="ml-auto shrink-0 font-mono text-[12px] text-muted tabular-nums">{formatMinutes(item.task.estimatedMinutes)}</span>
       ) : null}
     </button>
   );
@@ -145,48 +148,64 @@ function DayCell({
   return (
     <div
       ref={setNodeRef}
+      aria-current={today ? 'date' : undefined}
       className={cn(
-        'flex min-w-0 flex-col gap-1 border-line p-1.5 transition-colors',
-        view === 'month' ? 'min-h-[112px] border-r border-b' : 'min-h-[60vh] rounded-[12px] border bg-side',
-        !inMonth && 'bg-raised',
-        off === 'weekend' && inMonth && 'bg-side',
+        'flex min-w-0 flex-col border-r border-b border-line transition-colors',
+        view === 'month' ? 'min-h-[116px] gap-0.5 p-1.5' : 'min-h-[60vh] gap-1 p-2',
+        off === 'weekend' && inMonth && 'bg-side/60',
         off === 'leave' && 'bg-warn-bg/40',
         isOver && 'bg-soft',
       )}
     >
-      <div className="flex items-center justify-between gap-1">
+      <div className="mb-0.5 flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={onOpenDay}
           aria-label={`Open ${formatLongDate(date)}`}
           className={cn(
-            'flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full border-0 px-1.5 text-xs font-semibold',
-            today ? 'bg-accent text-on-accent' : 'bg-transparent text-text hover:bg-raised',
-            !inMonth && !today && 'text-muted',
+            'flex h-6 min-w-6 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent px-1 font-mono text-[13px] tabular-nums transition-colors hover:bg-raised',
+            today ? 'font-semibold text-signal-ink' : inMonth ? 'text-text' : 'text-muted/70',
           )}
         >
-          {view === 'month' ? fromDateKey(date).getDate() : format(fromDateKey(date), 'EEE')}
+          {view === 'month' ? (
+            fromDateKey(date).getDate()
+          ) : (
+            <span className="font-sans text-[13px] font-medium">{format(fromDateKey(date), 'EEE')}</span>
+          )}
+          {today ? <span aria-hidden="true" className="h-1 w-1 rounded-full bg-signal" /> : null}
         </button>
-        {view !== 'month' ? <span className="text-[11px] text-muted">{formatDayMonth(date)}</span> : null}
+        {view !== 'month' ? (
+          <span className={cn('font-mono text-[12px] tabular-nums', today ? 'text-signal-ink' : 'text-muted')}>
+            {formatDayMonth(date)}
+          </span>
+        ) : null}
         {leave ? (
           <button
             type="button"
             title={`${LEAVE_KIND_LABEL[leave.kind]}${leave.note ? ` · ${leave.note}` : ''} · click to edit`}
             onClick={() => openLeaveDialog({ leave })}
-            className="min-w-0 cursor-pointer truncate rounded-full border-0 bg-warn-bg px-1.5 text-[10.5px] font-semibold text-warn"
+            className="min-w-0 cursor-pointer truncate rounded-[4px] border-0 bg-warn-bg px-1.5 text-[11px] font-medium text-warn"
           >
             {LEAVE_KIND_LABEL[leave.kind]}
           </button>
         ) : off === 'weekend' && view !== 'month' ? (
-          <span className="text-[10.5px] text-muted">Day off</span>
+          <span className="text-[11px] text-muted">Day off</span>
         ) : null}
-        {minutes > 0 && view !== 'day' ? <span className="text-[11px] text-muted tabular-nums">{formatMinutes(minutes)}</span> : null}
+        {minutes > 0 && view !== 'day' ? (
+          <span className="font-mono text-[11px] text-muted tabular-nums">{formatMinutes(minutes)}</span>
+        ) : null}
       </div>
-      {shown.map((item) => (
-        <Chip key={itemId(item)} item={item} large={view !== 'month'} onOpen={() => onOpenItem(item)} />
-      ))}
+      <div className={cn('flex min-w-0 flex-col gap-0.5', !inMonth && 'opacity-60')}>
+        {shown.map((item) => (
+          <Chip key={itemId(item)} item={item} large={view !== 'month'} onOpen={() => onOpenItem(item)} />
+        ))}
+      </div>
       {hidden > 0 ? (
-        <button type="button" onClick={onOpenDay} className="cursor-pointer border-0 bg-transparent px-1.5 text-left text-[11px] text-muted hover:text-atext">
+        <button
+          type="button"
+          onClick={onOpenDay}
+          className="cursor-pointer border-0 bg-transparent px-1.5 text-left font-mono text-[11px] text-muted tabular-nums hover:text-text"
+        >
           +{hidden} more
         </button>
       ) : null}
@@ -282,65 +301,58 @@ export function CalendarPage() {
         : formatLongDate(anchor);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 font-display text-[30px] font-semibold tracking-tight">Calendar</h1>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="icon" aria-label="Previous" onClick={() => step(-1)}>
-              <ChevronLeft size={14} aria-hidden="true" />
+    <PageShell>
+      <PageHeader
+        eyebrow="Calendar"
+        title={title}
+        actions={
+          <>
+            <Button onClick={() => openLeaveDialog({ date: view === 'day' ? anchor : todayKey() })}>
+              <CalendarOff size={15} aria-hidden="true" />
+              Add leave
             </Button>
-            <span className="min-w-[170px] text-center font-medium">{title}</span>
-            <Button size="icon" aria-label="Next" onClick={() => step(1)}>
-              <ChevronRight size={14} aria-hidden="true" />
+            <Button onClick={() => setExportOpen(true)}>
+              <FileSpreadsheet size={15} aria-hidden="true" />
+              Export to Excel
             </Button>
-            <Button size="sm" onClick={() => setAnchor(todayKey())}>
-              Today
+            <Button variant="primary" onClick={() => openAddTask(view === 'day' ? anchor : todayKey())}>
+              <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
+              Add task
             </Button>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="View" className="flex rounded-[10px] border border-line bg-side p-[3px]">
-            {(['month', 'week', 'day'] as View[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={view === v}
-                onClick={() => setView(v)}
-                className={cn(
-                  'h-7 cursor-pointer rounded-[7px] border-0 px-3.5 text-[13px] capitalize',
-                  view === v ? 'bg-panel font-semibold text-text shadow-card' : 'bg-transparent font-medium text-muted',
-                )}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          <Button onClick={() => openLeaveDialog({ date: view === 'day' ? anchor : todayKey() })}>
-            <CalendarOff size={15} aria-hidden="true" />
-            Add leave
-          </Button>
-          <Button onClick={() => setExportOpen(true)}>
-            <FileSpreadsheet size={15} aria-hidden="true" />
-            Export to Excel
-          </Button>
-          <Button variant="primary" onClick={() => openAddTask(view === 'day' ? anchor : todayKey())}>
-            <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
-            Add task
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          {tasks === null ? <p className="m-0 text-muted">Loading…</p> : null}
+      <div className="flex items-start gap-8">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1">
+              <Button size="icon" variant="ghost" aria-label="Previous" onClick={() => step(-1)}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </Button>
+              <TextLink onClick={() => setAnchor(todayKey())}>Today</TextLink>
+              <Button size="icon" variant="ghost" aria-label="Next" onClick={() => step(1)}>
+                <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+            </div>
+            <Segmented<View>
+              label="View"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'month', label: 'Month' },
+                { value: 'week', label: 'Week' },
+                { value: 'day', label: 'Day' },
+              ]}
+            />
+          </div>
+          {tasks === null ? <p className="m-0 text-[13px] text-muted">Loading…</p> : null}
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
             {view === 'month' ? (
-              <div className="overflow-hidden rounded-[14px] border border-line bg-panel shadow-card">
-                <div className="grid grid-cols-7 border-b border-line bg-side">
+              <div className="border-t border-line-strong">
+                <div className="grid grid-cols-7 border-b border-line">
                   {days.slice(0, 7).map((d) => (
-                    <span key={d} className="px-2 py-1.5 text-xs font-semibold text-muted">
+                    <span key={d} className="px-2.5 py-2 text-[13px] text-muted">
                       {format(fromDateKey(d), 'EEE')}
                     </span>
                   ))}
@@ -364,7 +376,12 @@ export function CalendarPage() {
                 </div>
               </div>
             ) : (
-              <div className={cn('grid gap-2', view === 'week' ? 'grid-cols-7' : 'grid-cols-1')}>
+              <div
+                className={cn(
+                  'grid border-t border-line-strong [&>*:last-child]:border-r-0',
+                  view === 'week' ? 'grid-cols-7' : 'grid-cols-1',
+                )}
+              >
                 {days.map((d) => (
                   <DayCell
                     key={d}
@@ -384,7 +401,7 @@ export function CalendarPage() {
             )}
             <DragOverlay>{activeItem ? <Chip item={activeItem} large={view !== 'month'} overlay /> : null}</DragOverlay>
           </DndContext>
-          <p className="mt-2 mb-0 text-xs text-muted">
+          <p className="m-0 text-[13px] text-muted">
             Drag a task or reminder to another day to reschedule it. Click a task to edit it, a reminder to open it, a day
             number to see that day.
           </p>
@@ -397,6 +414,6 @@ export function CalendarPage() {
       </div>
 
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
-    </div>
+    </PageShell>
   );
 }

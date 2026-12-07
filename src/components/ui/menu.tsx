@@ -89,7 +89,7 @@ export function Menu({ label, trigger, entries, triggerClassName }: MenuProps) {
         }}
         className={cn(
           'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-raised hover:text-text',
-          open && 'bg-side text-text',
+          open && 'bg-raised text-text',
           triggerClassName,
         )}
       >
@@ -102,7 +102,7 @@ export function Menu({ label, trigger, entries, triggerClassName }: MenuProps) {
               role="menu"
               aria-label={label}
               style={{ top: position?.top ?? -9999, left: position?.left ?? -9999, width: WIDTH }}
-              className="fixed z-50 flex flex-col rounded-[10px] border border-line bg-panel p-1 shadow-[0_10px_30px_rgba(20,20,40,0.18)]"
+              className="fixed z-50 flex flex-col rounded-[8px] border border-line bg-panel p-1 shadow-[0_12px_30px_-8px_oklch(20%_0.02_40/0.28)]"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             >
@@ -123,7 +123,7 @@ export function Menu({ label, trigger, entries, triggerClassName }: MenuProps) {
                       entry.onSelect();
                     }}
                     className={cn(
-                      'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] outline-none hover:bg-raised focus:bg-side',
+                      'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] outline-none hover:bg-raised focus:bg-raised',
                       entry.danger ? 'text-urg' : 'text-text',
                     )}
                   >

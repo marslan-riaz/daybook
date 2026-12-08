@@ -101,7 +101,7 @@ Builds are signed ad hoc, not with an Apple Developer ID, so macOS warns the fir
 
 If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/Daybook.app` in Terminal and open it again.
 
-To regenerate the icons from `app-icon.png`, run `npm run tauri icon app-icon.png`.
+To regenerate the icons from `app-icon.svg`, run `npm run tauri icon app-icon.svg`.
 
 ## Where your data lives
 

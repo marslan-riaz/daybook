@@ -58,11 +58,12 @@ export function Sidebar() {
   return (
     <nav aria-label="Main" className="flex w-[232px] shrink-0 flex-col gap-5 border-r border-line bg-side px-3 py-5">
       <div className="flex items-center gap-2.5 px-2.5">
-        <span aria-hidden="true" className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-accent text-on-accent">
-          <svg width="14" height="14" viewBox="0 0 14 14">
-            <path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" className="shrink-0">
+          <rect width="26" height="26" rx="7" className="fill-accent" />
+          <path d="M8.2 14.2a4.8 4.8 0 0 1 9.6 0z" className="fill-signal" />
+          <line x1="6.6" y1="14.2" x2="19.4" y2="14.2" strokeWidth="1.7" strokeLinecap="round" className="stroke-on-accent" />
+          <line x1="9.4" y1="17.6" x2="16.6" y2="17.6" strokeWidth="1.7" strokeLinecap="round" className="stroke-on-accent opacity-45" />
+        </svg>
         <span className="font-display text-[17px] font-semibold tracking-[-0.02em]">{APP_NAME}</span>
       </div>
 

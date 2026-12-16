@@ -2,6 +2,7 @@ import { endOfDay, startOfDay, startOfMonth, subDays } from 'date-fns';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PriorityChip } from '@/components/PriorityChip';
+import { SourceTag } from '@/components/SourceTag';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { PageError, PageHeader, PageShell, RuledEmpty, SectionHead, Segmented, ruledList } from '@/components/ui/page';
@@ -102,7 +103,7 @@ export function CompletedPage() {
 
       {error ? <PageError>Could not load completed tasks: {error}</PageError> : null}
 
-      <div className="grid items-start gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,7fr)_minmax(360px,5fr)]">
+      <div className="flex min-w-0 flex-col gap-10">
         <div className="flex min-w-0 flex-col gap-10">
           {tasks === null ? (
             <p className="m-0 text-muted">Loading…</p>
@@ -143,7 +144,10 @@ export function CompletedPage() {
                           aria-expanded={selected}
                           className="flex min-w-0 cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left text-text"
                         >
-                          <span className="truncate text-[15px] font-medium">{task.title}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-[15px] font-medium">{task.title}</span>
+                            <SourceTag task={task} />
+                          </span>
                           {(() => {
                             const meta = [
                               task.taskDate && task.taskDate !== group.day ? `planned ${formatDayShort(task.taskDate)}` : '',

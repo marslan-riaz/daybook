@@ -47,7 +47,7 @@ pub async fn open_text_file<R: Runtime>(
     let path = picked.into_path().map_err(|e| e.to_string())?;
     let size = fs::metadata(&path).map_err(|e| e.to_string())?.len();
     if size > MAX_READ_BYTES {
-        return Err("The file is too large to be a Daybook backup.".into());
+        return Err("The file is too large to be a Nudge backup.".into());
     }
     fs::read_to_string(&path)
         .map(Some)

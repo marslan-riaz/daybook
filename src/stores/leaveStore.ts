@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import { useMemo } from 'react';
-import { getRepositories } from '@/data';
+import { getActiveWorkspace, getRepositories, getRepositoriesFor } from '@/data';
+import type { WorkspaceId } from '@/domain/workspaces';
 import { validateLeaveDraft, type Leave, type LeaveDraft, type WorkCalendar } from '@/domain/workCalendar';
 import { useSettingsStore } from './settingsStore';
 
 interface LeaveState {
   leaves: Leave[];
   loaded: boolean;
+  /** The workspace `leaves` were loaded from; null while switching. */
+  workspace: WorkspaceId | null;
   error: string | null;
   load: () => Promise<void>;
   clearError: () => void;
@@ -40,12 +43,14 @@ export const useLeaveStore = create<LeaveState>((set, get) => {
   return {
     leaves: [],
     loaded: false,
+    workspace: null,
     error: null,
 
     async load() {
       try {
-        const { leaves } = await getRepositories();
-        set({ leaves: await leaves.list(), loaded: true });
+        const id = getActiveWorkspace();
+        const { leaves } = await getRepositoriesFor(id);
+        set({ leaves: await leaves.list(), loaded: true, workspace: id });
       } catch (error) {
         set({ error: message(error) });
       }

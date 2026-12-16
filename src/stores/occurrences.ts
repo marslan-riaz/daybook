@@ -1,4 +1,5 @@
-import type { Repositories } from '@/data';
+import { workspaceOf, type Repositories } from '@/data';
+import type { WorkspaceId } from '@/domain/workspaces';
 import { occurrenceDraft, occurrencesBetween } from '@/domain/recurrence';
 import { shiftDateKey, todayKey, weekStartOf } from '@/domain/time';
 import type { DateKey, Task } from '@/domain/types';
@@ -17,6 +18,19 @@ export function currentWorkCalendar(): WorkCalendar {
   return { workingDays: useSettingsStore.getState().workingDays, leaves: useLeaveStore.getState().leaves };
 }
 
+/**
+ * Working days and leave of `workspace`, or null while they are not loaded for it (e.g. during
+ * a switch, when another workspace's values are still in the stores). Without a workspace
+ * (storage made outside `getRepositoriesFor`, as in tests) the current values are used.
+ */
+export function workCalendarFor(workspace: WorkspaceId | undefined): WorkCalendar | null {
+  if (workspace === undefined) return currentWorkCalendar();
+  const settings = useSettingsStore.getState();
+  const leaves = useLeaveStore.getState();
+  if (!settings.loaded || !leaves.loaded || settings.workspace !== workspace || leaves.workspace !== workspace) return null;
+  return currentWorkCalendar();
+}
+
 const signature = (calendar: WorkCalendar) =>
   `${calendar.workingDays.join('')}:${calendar.leaves.map((l) => `${l.startDate}~${l.endDate}`).join(',')}`;
 
@@ -28,13 +42,19 @@ const signature = (calendar: WorkCalendar) =>
  * Dates before today are never generated or changed: a series does not back-fill days
  * that have passed. Safe to call repeatedly; storage rejects a second copy of any
  * occurrence. Returns how many tasks were created or removed.
+ *
+ * Without an explicit `calendar`, it uses the working days and leave of the workspace `repos`
+ * belongs to, and does nothing while those are not loaded (another workspace's calendar would
+ * put copies on the wrong days). The next call, once loaded, catches up.
  */
 export async function ensureOccurrences(
   repos: Repositories,
   from: DateKey,
   to: DateKey,
-  calendar: WorkCalendar = currentWorkCalendar(),
+  explicitCalendar?: WorkCalendar,
 ): Promise<number> {
+  const calendar = explicitCalendar ?? workCalendarFor(workspaceOf(repos));
+  if (!calendar) return 0;
   const today = todayKey();
   const start = from < today ? today : from;
   const limit = shiftDateKey(start, MAX_RANGE_DAYS);

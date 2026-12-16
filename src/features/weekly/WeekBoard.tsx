@@ -21,6 +21,7 @@ import { PRIORITY_LABEL } from '@/domain/tasks';
 import { formatDayMonth, formatMinutes, fromDateKey, todayKey } from '@/domain/time';
 import type { DateKey, Task } from '@/domain/types';
 import { UNSCHEDULED, buildBoard, dropPlacement, type Board, type ColumnId } from '@/domain/weekly';
+import { SourceTag } from '@/components/SourceTag';
 import { cn } from '@/lib/utils';
 import { LEAVE_KIND_LABEL, dayOff, leaveOn, type Leave } from '@/domain/workCalendar';
 import { useWorkCalendar } from '@/stores/leaveStore';
@@ -63,6 +64,7 @@ function TaskCardBody({ task, weekStart, dragging }: { task: Task; weekStart: Da
         >
           {task.title}
         </span>
+        <SourceTag task={task} className="self-start" />
         {done ||
         !(task.estimatedMinutes > 0 || task.seriesId || carried || task.priority === 'urgent' || task.priority === 'high') ? null : (
           <div className="flex items-center gap-1.5 text-[12px] text-muted">

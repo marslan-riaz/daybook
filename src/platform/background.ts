@@ -52,7 +52,16 @@ export async function updateDaySummary(summary: { date: string; pending: number;
 
 /** Reminder due alerts (computed by `reminderAlerts` in the domain); the Rust scheduler fires them. */
 export async function setReminderAlerts(
-  alerts: { key: string; reminderId: string; title: string; body: string; date: string; time: string | null }[],
+  alerts: {
+    key: string;
+    reminderId: string;
+    title: string;
+    body: string;
+    date: string;
+    time: string | null;
+    /** Fire even on the primary workspace's days off (its own workspace already placed it). */
+    anyDay?: boolean;
+  }[],
 ): Promise<void> {
   if (!isTauri) return;
   await invoke('set_reminder_alerts', { alerts });

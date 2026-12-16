@@ -79,7 +79,7 @@ mod macos {
         unsafe impl NSObjectProtocol for Delegate {}
 
         unsafe impl UNUserNotificationCenterDelegate for Delegate {
-            /// Show banners even while Daybook is the frontmost app.
+            /// Show banners even while Nudge is the frontmost app.
             #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
             fn will_present(
                 &self,
@@ -126,7 +126,7 @@ mod macos {
         let done = RcBlock::new(|granted: Bool, error: *mut NSError| {
             if !granted.as_bool() {
                 let reason = unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
-                eprintln!("Daybook: notifications not allowed ({})", reason.unwrap_or_else(|| "denied".into()));
+                eprintln!("Nudge: notifications not allowed ({})", reason.unwrap_or_else(|| "denied".into()));
             }
         });
         center.requestAuthorizationWithOptions_completionHandler(

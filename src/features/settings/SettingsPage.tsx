@@ -3,6 +3,8 @@ import { PageHeader, PageShell } from '@/components/ui/page';
 import type { ThemeSetting } from '@/domain/types';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { BackgroundSettings } from './BackgroundSettings';
+import { ClaudeRunSettings } from './ClaudeRunSettings';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { WorkCalendarSettings } from './WorkCalendarSettings';
 import { DataSettings } from './DataSettings';
 import { DisplaySettings } from './DisplaySettings';
@@ -18,6 +20,7 @@ const THEMES: { value: ThemeSetting; label: string }[] = [
 /** All settings: appearance, defaults, date and time, notifications and startup, reminder types, backup and export. */
 export function SettingsPage() {
   const { theme, displayName, defaultTaskMinutes, setTheme, setDisplayName, setDefaultTaskMinutes } = useSettingsStore();
+  const workspace = useWorkspaceStore((s) => s.active);
 
   return (
     <PageShell className="max-w-[760px] gap-10">
@@ -58,6 +61,8 @@ export function SettingsPage() {
       <BackgroundSettings />
 
       <WorkCalendarSettings />
+
+      {workspace === 'agents' ? <ClaudeRunSettings /> : null}
 
       <ReminderTypesSettings />
 

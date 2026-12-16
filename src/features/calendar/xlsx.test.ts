@@ -16,6 +16,8 @@ describe('xlsx export', () => {
       timerStartedAt: null,
       seriesId: null,
       occurrenceDate: null,
+      source: 'manual',
+      agentName: null,
       createdAt: '',
       updatedAt: '',
     };

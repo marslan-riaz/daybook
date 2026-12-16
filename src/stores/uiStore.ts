@@ -4,6 +4,7 @@ import type { DateKey, Reminder } from '@/domain/types';
 import type { Leave } from '@/domain/workCalendar';
 
 export type Route =
+  | 'overview'
   | 'dashboard'
   | 'daily'
   | 'weekly'

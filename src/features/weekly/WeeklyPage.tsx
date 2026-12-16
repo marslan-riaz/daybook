@@ -135,11 +135,7 @@ export function WeeklyPage() {
             Drag tasks between days or back to Unscheduled, and up or down to reorder. Click a task to edit it.
           </p>
         </div>
-        {selectedTask ? (
-          <div className="w-[380px] shrink-0">
-            <TaskDetailPanel task={selectedTask} />
-          </div>
-        ) : null}
+        {selectedTask ? <TaskDetailPanel task={selectedTask} /> : null}
       </div>
     </PageShell>
   );

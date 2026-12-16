@@ -1,6 +1,6 @@
 import { endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { describeRepeat, typeLabel } from './reminders';
-import { PRIORITY_LABEL } from './tasks';
+import { PRIORITY_LABEL, taskSourceLabel } from './tasks';
 import { fromDateKey, shiftDateKey, toDateKey, weekStartOf } from './time';
 import type { CustomReminderType, DateKey, Reminder, Task } from './types';
 
@@ -159,6 +159,7 @@ export function allTasksTable(tasks: Task[]): Table {
     { label: 'Completed at', kind: 'text', width: 22 },
     { label: 'Description', kind: 'text', width: 50 },
     { label: 'Notes', kind: 'text', width: 40 },
+    { label: 'Source', kind: 'text', width: 18 },
   ];
   const rows = [...tasks]
     .sort((a, b) => (a.taskDate ?? a.weekStart).localeCompare(b.taskDate ?? b.weekStart) || a.sortOrder - b.sortOrder)
@@ -175,6 +176,7 @@ export function allTasksTable(tasks: Task[]): Table {
       t.completedAt ?? '',
       t.description,
       t.notes,
+      taskSourceLabel(t),
     ]);
   return { name: 'Tasks', columns, rows, totals: null };
 }

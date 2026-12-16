@@ -173,9 +173,12 @@ export function ReminderItem({
             >
               {reminder.title}
             </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
-              <TagDot color={color} />
-              <span className="truncate">{typeName}</span>
+            {/* Wraps instead of cutting the type name off when the list is narrow (the Weekly board). */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted">
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <TagDot color={color} />
+                {typeName}
+              </span>
               <DueBadge tone={tone} className="h-[19px] px-1.5 font-mono text-[11.5px] tabular-nums">
                 {dueText(reminder, tone, today, true)}
               </DueBadge>

@@ -58,7 +58,7 @@ export function BackgroundSettings() {
     try {
       await sendTestNotification();
       setNote({
-        text: 'Sent. If nothing appeared, allow notifications for Daybook in System Settings → Notifications.',
+        text: 'Sent. If nothing appeared, allow notifications for Nudge in System Settings → Notifications.',
         error: false,
       });
     } catch (error) {
@@ -126,11 +126,11 @@ export function BackgroundSettings() {
         />
       </SettingRow>
 
-      <SettingRow title="Launch at startup" description="Daybook starts in the menu bar when you log in, so reminders still arrive.">
+      <SettingRow title="Launch at startup" description="Nudge starts in the menu bar when you log in, so reminders still arrive.">
         <Toggle label="Launch at startup" checked={launch} onChange={(enabled) => backgroundAvailable && void toggleLaunch(enabled)} />
       </SettingRow>
 
-      <SettingRow description="Closing the window keeps Daybook running in the menu bar. Use Quit Daybook in its menu (or ⌘Q) to stop it.">
+      <SettingRow description="Closing the window keeps Nudge running in the menu bar. Use Quit Nudge in its menu (or ⌘Q) to stop it.">
         <Button size="sm" disabled={!backgroundAvailable} onClick={() => void test()}>
           Send a test notification
         </Button>

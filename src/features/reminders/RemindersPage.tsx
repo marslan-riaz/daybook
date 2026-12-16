@@ -92,7 +92,7 @@ export function RemindersPage() {
   return (
     <PageShell className="max-w-[960px]">
       <PageHeader
-        eyebrow="Emails, conversations and meetings to follow up on. Daybook only reminds you; it never sends anything."
+        eyebrow="Emails, conversations and meetings to follow up on. Nudge only reminds you; it never sends anything."
         title="Reminders"
         actions={
           <Button variant="primary" onClick={() => openAddReminder(todayKey())}>

@@ -1,4 +1,8 @@
-import { ArrowRight, Copy, Play, Square, Trash2, X } from 'lucide-react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { ArrowRight, ArrowRightLeft, Copy, Play, Square, Trash2, X } from 'lucide-react';
+import { otherWorkspaces, workspaceInfo } from '@/domain/workspaces';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { SourceTag } from '@/components/SourceTag';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { changedTemplateFields } from '@/domain/recurrence';
@@ -8,14 +12,19 @@ import type { Task, TaskDraft } from '@/domain/types';
 import { useNow } from '@/hooks/useNow';
 import { tomorrowOf, useTaskStore, type SeriesScope } from '@/stores/taskStore';
 import { Attachments } from './Attachments';
+import { TaskComments } from './TaskComments';
+import { DryRunPanel } from './DryRunPanel';
+import { ClaudeRunPanel } from './ClaudeRunPanel';
+import { COMMENTS_WORKSPACE } from '@/domain/bridge';
 import { RepeatSection } from './RepeatSection';
 import { TaskFields } from './TaskFields';
 
 const sameDraft = (a: TaskDraft, b: TaskDraft) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Side panel for viewing and editing the selected task. */
+/** Pop-up for viewing and editing the selected task. Closing it (X, Esc, click outside) clears the selection. */
 export function TaskDetailPanel({ task }: { task: Task }) {
-  const { saveTask, removeWithScope, duplicateTask, moveTask, startTimer, stopTimer, select } = useTaskStore();
+  const { saveTask, removeWithScope, duplicateTask, moveTask, moveToWorkspace, startTimer, stopTimer, select } = useTaskStore();
+  const workspace = useWorkspaceStore((s) => s.active);
   const [draft, setDraft] = useState<TaskDraft>(() => draftFromTask(task));
   const [problems, setProblems] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -49,18 +58,51 @@ export function TaskDetailPanel({ task }: { task: Task }) {
   };
 
   return (
-    <aside
-      aria-label="Task details"
-      className="flex min-w-0 flex-col gap-5 rounded-[8px] bg-panel p-7 shadow-sheet xl:sticky xl:top-0"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 font-display text-lg font-semibold tracking-[-0.02em]">Task details</h2>
-        <Button size="icon" variant="ghost" aria-label="Close details" onClick={() => select(null)}>
-          <X size={14} aria-hidden="true" />
-        </Button>
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && select(null)}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-text/30 backdrop-blur-[1px]" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[92vh] w-[min(820px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-line bg-panel shadow-[0_24px_60px_-12px_oklch(20%_0.02_40/0.35)]"
+        >
+      <div className="flex items-start justify-between gap-3 border-b border-line px-7 pt-6 pb-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex items-center gap-2 text-[13px] text-muted">
+            <span>Task details</span>
+            <SourceTag task={task} showManual />
+          </div>
+          <DialogPrimitive.Title className="m-0 font-display text-[22px] leading-tight font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+            {task.title}
+          </DialogPrimitive.Title>
+        </div>
+        <DialogPrimitive.Close asChild>
+          <Button size="icon" variant="ghost" aria-label="Close details">
+            <X size={14} aria-hidden="true" />
+          </Button>
+        </DialogPrimitive.Close>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3 border-y border-line py-4">
+      <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-7 py-5">
+      <div className="grid gap-3 md:grid-cols-2">
+      <div role="group" aria-label="Move to another space" className="flex flex-col gap-2 rounded-[8px] bg-raised p-3">
+        <span className="text-[13px] text-muted">In {workspaceInfo(workspace).label}. Move this task to:</span>
+        <div className="grid grid-cols-2 gap-2">
+          {otherWorkspaces(workspace).map((target) => (
+            <Button
+              key={target}
+              size="sm"
+              aria-label={`Move to ${workspaceInfo(target).label}`}
+              title={`Move this task to ${workspaceInfo(target).label}, with its notes, time and images`}
+              onClick={() => void moveToWorkspace(task, target)}
+            >
+              <ArrowRightLeft size={13} aria-hidden="true" />
+              {workspaceInfo(target).label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-[8px] bg-raised p-3">
         <div className="flex flex-col gap-1">
           <span className={running ? 'text-[13px] font-medium text-signal-ink' : 'text-[13px] text-muted'}>{running ? 'Timer running' : 'Timer'}</span>
           <span className="font-mono text-[28px] leading-none tabular-nums">
@@ -78,6 +120,8 @@ export function TaskDetailPanel({ task }: { task: Task }) {
             Start
           </Button>
         )}
+      </div>
+
       </div>
 
       <TaskFields draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
@@ -115,6 +159,11 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       <RepeatSection task={task} />
 
       <Attachments taskId={task.id} />
+
+      {/* Comments: the Agents space's conversation with the agents working on its tasks. */}
+      {workspace === COMMENTS_WORKSPACE ? <DryRunPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE ? <ClaudeRunPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE ? <TaskComments taskId={task.id} /> : null}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">
         <Button size="sm" onClick={() => void duplicateTask(task)}>
@@ -155,6 +204,9 @@ export function TaskDetailPanel({ task }: { task: Task }) {
           </Button>
         )}
       </div>
-    </aside>
+      </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

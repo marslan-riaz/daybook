@@ -4,12 +4,15 @@ import { Button } from '@/components/ui/button';
 import { backupCounts, type BackupFile } from '@/domain/backup';
 import { formatDayTime } from '@/domain/time';
 import { backUpToFile, exportTasksCsv, pickBackup, restoreBackup } from '@/stores/dataActions';
+import { workspaceInfo } from '@/domain/workspaces';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { SettingRow, SettingsGroup } from './SettingRow';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Backup (JSON), restore, and CSV export of tasks. */
 export function DataSettings() {
+  const workspaceLabel = workspaceInfo(useWorkspaceStore((s) => s.active)).label;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
@@ -39,7 +42,7 @@ export function DataSettings() {
     <SettingsGroup
       id="settings-data"
       title="Backup and export"
-      description="A backup is one JSON file with all tasks, reminders, notes and settings. Attached images are not included."
+      description={`Covers the ${workspaceLabel} workspace only: its tasks, reminders, notes and settings. Attached images are not included.`}
       after={
         <>
           {pending && counts ? (

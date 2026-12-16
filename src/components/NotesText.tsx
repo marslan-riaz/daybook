@@ -19,7 +19,7 @@ export function shortUrl(url: string): string {
 
 /**
  * Notes text: folded to two lines with "more" when long, and links shortened to
- * their address. Clicking a link copies the full address (Daybook does not open
+ * their address. Clicking a link copies the full address (Nudge does not open
  * a browser itself).
  */
 export function NotesText({ text, className }: { text: string; className?: string }) {

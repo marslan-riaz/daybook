@@ -5,6 +5,18 @@ export type Priority = (typeof PRIORITIES)[number];
 
 export type TaskStatus = 'pending' | 'completed';
 
+/** Who created a task: someone in the app, or an agent through the task bridge. */
+export type TaskSource = 'manual' | 'agent';
+
+/** Set once when a task is created; never edited. */
+export interface TaskOrigin {
+  source: TaskSource;
+  /** The agent's name ("Claude", "ChatGPT", ...) for `agent`; null for `manual`. */
+  agentName: string | null;
+}
+
+export const MANUAL_ORIGIN: TaskOrigin = { source: 'manual', agentName: null };
+
 /** Local calendar date, `YYYY-MM-DD`. */
 export type DateKey = string;
 
@@ -32,6 +44,9 @@ export interface Task {
   seriesId: string | null;
   /** The date the series produced this occurrence for. Kept when the task is moved. */
   occurrenceDate: DateKey | null;
+  /** Manual or agent; copies, duplicates and repeating occurrences are manual. */
+  source: TaskSource;
+  agentName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +101,37 @@ export interface TaskSeries extends SeriesDraft {
 }
 
 export type SeriesPatch = Partial<SeriesDraft>;
+
+/** A comment on a task, by an agent (through the task bridge) or by the user in the app. */
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorKind: 'agent' | 'user';
+  /** The agent's name, or the user's display name ("You" when none is set). */
+  authorName: string;
+  body: string;
+  /** The bridge request that posted it; null for comments written in the app. */
+  requestId: string | null;
+  /** The agent run that posted it (a simulated step); null otherwise. */
+  runId: string | null;
+  createdAt: string;
+}
+
+export type CommentDraft = Pick<TaskComment, 'taskId' | 'authorKind' | 'authorName' | 'body'> & { runId?: string | null };
+
+/** How an agent run ended, or `running`. `interrupted`: the app stopped mid-run. */
+export type AgentRunStatus = 'running' | 'ready_for_review' | 'needs_input' | 'interrupted';
+
+/** One run of agents on a task: a simulated dry run, or one manual Claude run. */
+export interface AgentRun {
+  id: string;
+  taskId: string;
+  /** `dry_run`: simulated stub agents. `claude_once`: one real Claude run, started by hand. */
+  kind: 'dry_run' | 'claude_once';
+  status: AgentRunStatus;
+  startedAt: string;
+  finishedAt: string | null;
+}
 
 export interface Attachment {
   id: string;

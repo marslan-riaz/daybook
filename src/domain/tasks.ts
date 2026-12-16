@@ -28,6 +28,10 @@ export function emptyDraft(taskDate: DateKey | null = todayKey(), defaultMinutes
   };
 }
 
+/** "Manual", or "Agent: Claude" for a task an agent created through the task bridge. */
+export const taskSourceLabel = (task: Pick<Task, 'source' | 'agentName'>): string =>
+  task.source === 'agent' ? `Agent: ${task.agentName || 'unknown'}` : 'Manual';
+
 export function draftFromTask(task: Task): TaskDraft {
   const { title, description, notes, taskDate, weekStart, startTime, estimatedMinutes, actualMinutes, priority, category } =
     task;

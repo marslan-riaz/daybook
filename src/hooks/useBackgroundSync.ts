@@ -1,13 +1,15 @@
 import { useEffect } from 'react';
-import { getRepositories } from '@/data';
+import { getRepositoriesFor } from '@/data';
 import { shiftDateKey, todayKey } from '@/domain/time';
 import { reminderAlerts } from '@/domain/reminders';
+import { PRIMARY_WORKSPACE, WORKSPACES } from '@/domain/workspaces';
 import { onFocusReminder, onNavigateRequest, setReminderAlerts, setWorkCalendar, updateDaySummary } from '@/platform/background';
 import { useLeaveStore, useWorkCalendar } from '@/stores/leaveStore';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { readSettings, useSettingsStore, workCalendarSettings } from '@/stores/settingsStore';
 import { useReminderStore } from '@/stores/reminderStore';
 import { useTaskStore } from '@/stores/taskStore';
 import { useUiStore, type Route } from '@/stores/uiStore';
+import { revealReminder, useWorkspaceStore } from '@/stores/workspaceStore';
 
 const ROUTES: Route[] = ['dashboard', 'daily', 'weekly', 'import', 'calendar', 'reminders', 'completed', 'settings'];
 
@@ -27,19 +29,26 @@ export function useBackgroundSync() {
   const quietOnDaysOff = useSettingsStore((s) => s.quietOnDaysOff);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   const leavesLoaded = useLeaveStore((s) => s.loaded);
+  const workspace = useWorkspaceStore((s) => s.active);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        // The planning notification counts the day across every workspace.
         const today = todayKey();
-        const { tasks } = await getRepositories();
-        const [todayTasks, overdue] = await Promise.all([tasks.listByDate(today), tasks.listOverdue(today)]);
+        const counts = await Promise.all(
+          WORKSPACES.map(async ({ id }) => {
+            const { tasks } = await getRepositoriesFor(id);
+            const [todayTasks, overdue] = await Promise.all([tasks.listByDate(today), tasks.listOverdue(today)]);
+            return { pending: todayTasks.filter((t) => t.status === 'pending').length, overdue: overdue.length };
+          }),
+        );
         if (cancelled) return;
         await updateDaySummary({
           date: today,
-          pending: todayTasks.filter((t) => t.status === 'pending').length,
-          overdue: overdue.length,
+          pending: counts.reduce((sum, c) => sum + c.pending, 0),
+          overdue: counts.reduce((sum, c) => sum + c.overdue, 0),
         });
       } catch (error) {
         console.error('Could not update the planning summary', error);
@@ -48,17 +57,41 @@ export function useBackgroundSync() {
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, workspace]);
 
   // Reminder alerts depend on the date too (overdue follow-ups alert again each day);
   // the day-change check below bumps `version`, which re-runs this.
-  // Reminders that fall on a day off (weekend, leave) alert on the next working day.
+  // Every workspace's reminders notify, whichever one is on screen; each is placed with its
+  // own working days and leave (a day off moves it to the next working day).
   useEffect(() => {
     if (!remindersLoaded || !settingsLoaded || !leavesLoaded) return;
-    setReminderAlerts(reminderAlerts(reminders, todayKey(), reminderTypes, quietOnDaysOff ? calendar : null)).catch((error) =>
-      console.error('Could not schedule reminder alerts', error),
-    );
-  }, [reminders, reminderTypes, remindersLoaded, settingsLoaded, leavesLoaded, calendar, quietOnDaysOff, version]);
+    let cancelled = false;
+    (async () => {
+      const today = todayKey();
+      const perWorkspace = await Promise.all(
+        WORKSPACES.map(async ({ id, label }) => {
+          const repos = await getRepositoriesFor(id);
+          const [list, types, leaves, settings] = await Promise.all([
+            repos.reminders.list(),
+            repos.reminderTypes.list(),
+            repos.leaves.list(),
+            readSettings(id),
+          ]);
+          const { workingDays, quietOnDaysOff: quiet } = workCalendarSettings(id, settings);
+          return reminderAlerts(list, today, types, quiet ? { workingDays, leaves } : null).map((alert) => ({
+            ...alert,
+            body: `${label}: ${alert.body}`,
+            // The scheduler's own day-off check uses the primary workspace's calendar.
+            anyDay: id !== PRIMARY_WORKSPACE,
+          }));
+        }),
+      );
+      if (!cancelled) await setReminderAlerts(perWorkspace.flat());
+    })().catch((error) => console.error('Could not schedule reminder alerts', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [reminders, reminderTypes, remindersLoaded, settingsLoaded, leavesLoaded, calendar, quietOnDaysOff, version, workspace]);
 
   // Repeating tasks follow working days and leave: re-place them when either changes.
   useEffect(() => {
@@ -71,15 +104,22 @@ export function useBackgroundSync() {
       .then(() => useTaskStore.setState((s) => ({ version: s.version + 1 })));
   }, [calendar, settingsLoaded, leavesLoaded]);
 
-  // The scheduler also keeps the planning reminder quiet on days off.
+  // The scheduler keeps the planning reminder quiet on the primary (Office) workspace's days off.
   useEffect(() => {
     if (!settingsLoaded || !leavesLoaded) return;
-    setWorkCalendar({
-      quietOnDaysOff,
-      workingDays: calendar.workingDays,
-      leaves: calendar.leaves.map((l) => ({ startDate: l.startDate, endDate: l.endDate })),
-    }).catch((error) => console.error('Could not update working days', error));
-  }, [calendar, quietOnDaysOff, settingsLoaded, leavesLoaded]);
+    (async () => {
+      const [settings, leaves] = await Promise.all([
+        readSettings(PRIMARY_WORKSPACE),
+        getRepositoriesFor(PRIMARY_WORKSPACE).then((r) => r.leaves.list()),
+      ]);
+      const { workingDays, quietOnDaysOff: quiet } = workCalendarSettings(PRIMARY_WORKSPACE, settings);
+      await setWorkCalendar({
+        quietOnDaysOff: quiet,
+        workingDays,
+        leaves: leaves.map((l) => ({ startDate: l.startDate, endDate: l.endDate })),
+      });
+    })().catch((error) => console.error('Could not update working days', error));
+  }, [calendar, quietOnDaysOff, settingsLoaded, leavesLoaded, workspace]);
 
   useEffect(() => {
     let day = todayKey();
@@ -101,8 +141,7 @@ export function useBackgroundSync() {
   useEffect(
     () =>
       onFocusReminder((id) => {
-        useUiStore.getState().focusReminder(id);
-        useUiStore.getState().navigate('reminders');
+        void revealReminder(id);
       }),
     [],
   );

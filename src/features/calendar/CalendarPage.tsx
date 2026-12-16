@@ -406,11 +406,7 @@ export function CalendarPage() {
             number to see that day.
           </p>
         </div>
-        {selectedTask ? (
-          <div className="w-[380px] shrink-0">
-            <TaskDetailPanel task={selectedTask} />
-          </div>
-        ) : null}
+        {selectedTask ? <TaskDetailPanel task={selectedTask} /> : null}
       </div>
 
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />

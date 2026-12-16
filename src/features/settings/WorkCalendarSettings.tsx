@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils';
 import { useLeaveStore } from '@/stores/leaveStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUiStore } from '@/stores/uiStore';
+import { workspaceInfo } from '@/domain/workspaces';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { SettingRow, SettingsGroup, Toggle } from './SettingRow';
 
 function LeaveRow({ leave, workingDays, past }: { leave: Leave; workingDays: number[]; past?: boolean }) {
@@ -82,6 +84,7 @@ function LeaveRow({ leave, workingDays, past }: { leave: Leave; workingDays: num
 
 /** Working days, quiet notifications on days off, and the list of leaves. */
 export function WorkCalendarSettings() {
+  const workspaceLabel = workspaceInfo(useWorkspaceStore((s) => s.active)).label;
   const { workingDays, quietOnDaysOff, setWorkingDays, setQuietOnDaysOff } = useSettingsStore();
   const leaves = useLeaveStore((s) => s.leaves);
   const openLeaveDialog = useUiStore((s) => s.openLeaveDialog);
@@ -94,7 +97,7 @@ export function WorkCalendarSettings() {
       <SettingsGroup
         id="settings-work-days"
         title="Working days and leave"
-        description="Days off and leave are marked on the Calendar and the weekly board."
+        description={`For the ${workspaceLabel} workspace. Days off and leave are marked on the Calendar and the weekly board.`}
       >
         <SettingRow title="Working days" description={describeWorkingDays(workingDays)}>
           <div role="group" aria-label="Working days" className="flex flex-wrap gap-1">

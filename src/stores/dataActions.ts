@@ -1,4 +1,5 @@
-import { getRepositories } from '@/data';
+import { getActiveWorkspace, getRepositories } from '@/data';
+import { workspaceInfo } from '@/domain/workspaces';
 import { backupCounts, makeBackup, parseBackup, type BackupFile } from '@/domain/backup';
 import { allTasksTable, toCsv } from '@/domain/exportTable';
 import { todayKey } from '@/domain/time';
@@ -10,7 +11,7 @@ import { useTaskStore } from './taskStore';
 
 /** Backup, restore and CSV export. Each returns a message for the user or throws. */
 
-const JSON_FILTER = { name: 'Daybook backup', extensions: ['json'], mime: 'application/json' };
+const JSON_FILTER = { name: 'Nudge backup', extensions: ['json'], mime: 'application/json' };
 const encode = (text: string) => new TextEncoder().encode(text);
 
 async function currentBackup(): Promise<BackupFile> {
@@ -21,7 +22,7 @@ async function currentBackup(): Promise<BackupFile> {
 /** Saves everything as a JSON file the user chooses. */
 export async function backUpToFile(): Promise<string | null> {
   const file = await currentBackup();
-  const saved = await saveFile(`Daybook backup ${todayKey()}.json`, encode(JSON.stringify(file, null, 2)), JSON_FILTER);
+  const saved = await saveFile(`Nudge ${workspaceInfo(getActiveWorkspace()).label} backup ${todayKey()}.json`, encode(JSON.stringify(file, null, 2)), JSON_FILTER);
   if (!saved) return null;
   const counts = backupCounts(file.data);
   return `Backed up ${counts.tasks} tasks, ${counts.reminders} reminders, ${counts.notes} notes and ${counts.leaves} leaves to ${saved}`;
@@ -58,6 +59,6 @@ export async function exportTasksCsv(): Promise<string | null> {
   const tasks = (await backup.exportAll()).tasks.filter((t) => !t.deletedAt);
   // A byte-order mark makes Excel read the file as UTF-8 (Arabic and other non-Latin text).
   const csv = '﻿' + toCsv(allTasksTable(tasks));
-  const saved = await saveFile(`Daybook tasks ${todayKey()}.csv`, encode(csv), { name: 'CSV', extensions: ['csv'], mime: 'text/csv' });
+  const saved = await saveFile(`Nudge ${workspaceInfo(getActiveWorkspace()).label} tasks ${todayKey()}.csv`, encode(csv), { name: 'CSV', extensions: ['csv'], mime: 'text/csv' });
   return saved ? `Exported ${tasks.length} tasks to ${saved}` : null;
 }

@@ -84,7 +84,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       // The spreadsheet writer is loaded only when an export runs.
       const { tablesToXlsx } = await import('./xlsx');
       const bytes = await tablesToXlsx(tables);
-      const saved = await saveFile(`Daybook ${range.from} to ${range.to}.xlsx`, bytes, {
+      const saved = await saveFile(`Nudge ${range.from} to ${range.to}.xlsx`, bytes, {
         name: 'Excel workbook',
         extensions: ['xlsx'],
         mime: XLSX_MIME,

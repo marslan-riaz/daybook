@@ -1,5 +1,14 @@
 import { create } from 'zustand';
-import { getRepositories } from '@/data';
+import { getActiveWorkspace, getRepositories, getRepositoriesFor } from '@/data';
+import type { WorkspaceId } from '@/domain/workspaces';
+import { moveTaskBetween } from './workspaceMove';
+import { runDryRun, type DryRunResult } from './dryRun';
+import { checkClaudeRun, startClaudeRun, type ClaudeCheck, type ClaudeRunResult } from './claudeRun';
+import { desktopLauncher, type AgentLauncher } from '@/platform/agentRun';
+import type { ClaudePreflight } from '@/domain/claudeRun';
+import type { DryRunScenario } from '@/domain/dryRun';
+import { commentProblem, userAuthorName } from '@/domain/comments';
+import { useSettingsStore } from './settingsStore';
 import {
   changedTemplateFields,
   occurrencesBetween,
@@ -44,6 +53,22 @@ interface TaskState {
   removeTask: (id: string) => Promise<void>;
   duplicateTask: (task: Task) => Promise<void>;
   moveTask: (task: Task, date: DateKey) => Promise<void>;
+  /** Moves a task to another workspace (Office, Personal, Agents), keeping all its fields and images. */
+  moveToWorkspace: (task: Task, workspace: WorkspaceId) => Promise<boolean>;
+  /** Posts the user's comment on a task. Returns false (with `error` set) if it could not be saved. */
+  addComment: (taskId: string, body: string) => Promise<boolean>;
+  removeComment: (commentId: string) => Promise<void>;
+  /** Plays a simulated dry run of stub agents on an open task (see src/stores/dryRun.ts). */
+  startDryRun: (taskId: string, scenario: DryRunScenario) => Promise<DryRunResult>;
+  /** "Run Claude once", step 1: checks the ticket and folder and reads the base revision. Starts nothing. */
+  checkClaudeRun: (taskId: string, selectedFolder: string, launcher?: AgentLauncher) => Promise<ClaudeCheck>;
+  /** Step 2, after the user confirmed what step 1 showed: one real Claude run (see src/stores/claudeRun.ts). */
+  runClaudeOnce: (
+    confirmed: { taskId: string; selected: string; preflight: ClaudePreflight },
+    launcher?: AgentLauncher,
+  ) => Promise<ClaudeRunResult>;
+  /** Moves several tasks to another workspace, one after another. A task that fails is skipped and counted. */
+  moveManyToWorkspace: (taskIds: string[], workspace: WorkspaceId) => Promise<{ moved: number; failed: number }>;
   /** Puts a task on a day (or Unscheduled when `taskDate` is null) at a position. Used by the weekly board. */
   placeTask: (id: string, taskDate: DateKey | null, weekStart: DateKey, sortOrder: number) => Promise<boolean>;
   /** Creates unscheduled tasks for a week, in the given order. Returns how many were added. */
@@ -156,6 +181,87 @@ export const useTaskStore = create<TaskState>((set, get) => {
         return repos.tasks.update(id, withWeekStart(patch));
       });
       return result !== null;
+    },
+
+    async moveToWorkspace(task, workspace) {
+      if (workspace === getActiveWorkspace()) return false;
+      const moved = await mutate(async () => moveTaskBetween(await getRepositories(), await getRepositoriesFor(workspace), task.id));
+      if (moved && get().selectedTaskId === task.id) set({ selectedTaskId: null });
+      return moved !== null;
+    },
+
+    async addComment(taskId, body) {
+      const problem = commentProblem(body);
+      if (problem) {
+        set({ error: problem });
+        return false;
+      }
+      const authorName = userAuthorName(useSettingsStore.getState().displayName);
+      const added = await mutate(async () =>
+        (await getRepositories()).comments.add({ taskId, authorKind: 'user', authorName, body: body.trim() }),
+      );
+      return added !== null;
+    },
+
+    async removeComment(commentId) {
+      await mutate(async () => (await getRepositories()).comments.remove(commentId));
+    },
+
+    async checkClaudeRun(taskId, selectedFolder, launcher = desktopLauncher) {
+      if (getActiveWorkspace() !== 'agents') return { ok: false, reason: 'Run Claude once works on Agents tickets only.' };
+      return checkClaudeRun(await getRepositories(), launcher, taskId, useSettingsStore.getState().billingRepoPath, selectedFolder);
+    },
+
+    async runClaudeOnce(confirmed, launcher = desktopLauncher) {
+      if (getActiveWorkspace() !== 'agents') return { started: false, reason: 'Run Claude once works on Agents tickets only.' };
+      const { billingRepoPath, claudeTimeoutMinutes } = useSettingsStore.getState();
+      const bump = () => set((s) => ({ version: s.version + 1 }));
+      try {
+        const result = await startClaudeRun(
+          await getRepositories(),
+          launcher,
+          { ...confirmed, configured: billingRepoPath, timeoutSecs: claudeTimeoutMinutes * 60 },
+          bump,
+        );
+        if (!result.started) set({ error: result.reason });
+        return result;
+      } catch (error) {
+        set({ error: message(error) });
+        return { started: false, reason: message(error) };
+      }
+    },
+
+    async startDryRun(taskId, scenario) {
+      const bump = () => set((s) => ({ version: s.version + 1 }));
+      try {
+        const result = await runDryRun(await getRepositories(), taskId, scenario, { onStep: bump });
+        if (!result.started) set({ error: result.reason });
+        return result;
+      } catch (error) {
+        set({ error: message(error) });
+        return { started: false, reason: message(error) };
+      }
+    },
+
+    async moveManyToWorkspace(taskIds, workspace) {
+      if (workspace === getActiveWorkspace() || taskIds.length === 0) return { moved: 0, failed: 0 };
+      let moved = 0;
+      let failed = 0;
+      await mutate(async () => {
+        const [from, to] = await Promise.all([getRepositories(), getRepositoriesFor(workspace)]);
+        for (const id of taskIds) {
+          try {
+            await moveTaskBetween(from, to, id);
+            moved += 1;
+          } catch (error) {
+            console.error('Could not move task', id, error);
+            failed += 1;
+          }
+        }
+      });
+      if (failed > 0) set({ error: `${failed} ${failed === 1 ? 'task' : 'tasks'} could not be moved; ${moved} moved.` });
+      if (taskIds.includes(get().selectedTaskId ?? '')) set({ selectedTaskId: null });
+      return { moved, failed };
     },
 
     async toggleComplete(task) {

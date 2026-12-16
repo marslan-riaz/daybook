@@ -72,9 +72,9 @@ export function SectionHead({
         >
           {title}
         </Tag>
-        {aside ? <span className="text-[13px] text-muted">{aside}</span> : null}
+        {aside ? <span className="text-[13px] whitespace-nowrap text-muted">{aside}</span> : null}
       </div>
-      {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+      {action ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{action}</div> : null}
     </div>
   );
 }

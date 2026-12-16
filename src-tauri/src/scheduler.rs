@@ -75,6 +75,9 @@ pub struct ReminderAlert {
     pub date: String,
     /// `HH:mm`, local; None = the planning reminder time.
     pub time: Option<String>,
+    /// From a workspace with its own working days: skip the day-off check below.
+    #[serde(default)]
+    pub any_day: bool,
 }
 
 /// One leave: an inclusive range of local dates, `YYYY-MM-DD`.
@@ -211,7 +214,8 @@ fn due_alerts<'a>(state: &'a Persisted, now: NaiveDateTime) -> Vec<&'a ReminderA
         .filter(|a| !state.fired.contains(&a.key))
         // Normally the frontend already moved these to a working day; this is the safety net.
         .filter(|a| {
-            NaiveDate::parse_from_str(&a.date, "%Y-%m-%d").is_ok_and(|d| !state.work_calendar.is_quiet(d))
+            a.any_day
+                || NaiveDate::parse_from_str(&a.date, "%Y-%m-%d").is_ok_and(|d| !state.work_calendar.is_quiet(d))
         })
         .filter(|a| {
             alert_moment(a, state.planning.default_reminder_time()).is_some_and(|at| {
@@ -242,7 +246,7 @@ impl Scheduler {
         }
         if let Ok(text) = serde_json::to_string_pretty(state) {
             if let Err(error) = fs::write(&self.path, text) {
-                eprintln!("Daybook: could not save the notification schedule: {error}");
+                eprintln!("Nudge: could not save the notification schedule: {error}");
             }
         }
     }
@@ -317,7 +321,7 @@ impl Scheduler {
             let body = planning_body(self.summary.lock().unwrap().as_ref(), &today);
             let shown = crate::notify::show(app, PLANNING_NOTIFICATION_ID, "Plan your day", &body);
             if let Err(error) = shown {
-                eprintln!("Daybook: could not show the planning reminder: {error}");
+                eprintln!("Nudge: could not show the planning reminder: {error}");
             }
             // Record it either way so a failing notification does not retry every 20 seconds.
             state.last_planning_date = Some(today);
@@ -351,7 +355,7 @@ impl Scheduler {
             self.shown.lock().unwrap().insert(id, reminder_id);
         }
         if let Err(error) = crate::notify::show(app, id, title, body) {
-            eprintln!("Daybook: could not show a reminder: {error}");
+            eprintln!("Nudge: could not show a reminder: {error}");
         }
     }
 }
@@ -368,7 +372,7 @@ pub fn send_test<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     crate::notify::show(
         app,
         TEST_NOTIFICATION_ID,
-        "Daybook notifications work",
+        "Nudge notifications work",
         "You will get the planning reminder like this. Click it to open Daily Tasks.",
     )
 }
@@ -389,6 +393,7 @@ mod tests {
             body: "Email reminder".into(),
             date: date.into(),
             time: time.map(Into::into),
+            any_day: false,
         }
     }
 
@@ -462,6 +467,10 @@ mod tests {
         assert!(!planning_due(&PlanningConfig::default(), &calendar, None, at(9, 0)));
         let state = Persisted { alerts: vec![alert("a", "2026-11-11", Some("09:00"))], work_calendar: calendar.clone(), ..Default::default() };
         assert!(due_alerts(&state, at(9, 30)).is_empty());
+        // An alert from another workspace (its own working days) still fires.
+        let other = ReminderAlert { any_day: true, ..alert("b", "2026-11-11", Some("09:00")) };
+        let state = Persisted { alerts: vec![other], work_calendar: calendar.clone(), ..Default::default() };
+        assert_eq!(due_alerts(&state, at(9, 30)).len(), 1);
         // Switched off: notifications on days off too.
         calendar.quiet_on_days_off = false;
         assert!(planning_due(&PlanningConfig::default(), &calendar, None, saturday));

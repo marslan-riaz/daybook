@@ -11,19 +11,21 @@ import type {
   SeriesPatch,
   Task,
   TaskDraft,
+  AgentRun,
+  CommentDraft,
+  TaskComment,
+  TaskOrigin,
   TaskPatch,
   TaskSeries,
 } from '@/domain/types';
+import { MANUAL_ORIGIN } from '@/domain/types';
 import type { BackupData } from '@/domain/backup';
 import type { Leave, LeaveDraft } from '@/domain/workCalendar';
-import type { Repositories } from './types';
-
-/** Must match DB_URL in src-tauri/src/lib.rs, where the migrations are registered. */
-const DB_URL = 'sqlite:daybook.db';
+import type { BridgeRequestRecord, Repositories } from './types';
 
 const TASK_COLUMNS = `id, title, description, notes, task_date, week_start, start_time, estimated_minutes,
   actual_minutes, priority, category, status, completed_at, sort_order, timer_started_at,
-  series_id, occurrence_date, created_at, updated_at`;
+  series_id, occurrence_date, source, agent_name, created_at, updated_at`;
 
 interface TaskRow {
   id: string;
@@ -43,6 +45,8 @@ interface TaskRow {
   timer_started_at: string | null;
   series_id: string | null;
   occurrence_date: string | null;
+  source: Task['source'];
+  agent_name: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -65,6 +69,8 @@ const toTask = (r: TaskRow): Task => ({
   timerStartedAt: r.timer_started_at,
   seriesId: r.series_id,
   occurrenceDate: r.occurrence_date,
+  source: r.source === 'agent' ? 'agent' : 'manual',
+  agentName: r.agent_name,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -276,6 +282,8 @@ const taskToRow = (t: BackupData['tasks'][number]): Row => ({
   timer_started_at: t.timerStartedAt ?? null,
   series_id: t.seriesId ?? null,
   occurrence_date: t.occurrenceDate ?? null,
+  source: t.source === 'agent' ? 'agent' : 'manual',
+  agent_name: t.source === 'agent' ? (t.agentName ?? null) : null,
   created_at: t.createdAt,
   updated_at: t.updatedAt ?? t.createdAt,
   deleted_at: t.deletedAt ?? null,
@@ -318,9 +326,67 @@ const reminderToRow = (r: BackupData['reminders'][number]): Row => ({
   deleted_at: r.deletedAt ?? null,
 });
 
-export async function createSqliteRepositories(): Promise<Repositories> {
+/**
+ * `dbUrl` is one workspace's database (see `DB_URLS` in src/data/index.ts); it must be one of
+ * the URLs src-tauri/src/lib.rs registers migrations for.
+ */
+interface CommentRow {
+  id: string;
+  task_id: string;
+  author_kind: TaskComment['authorKind'];
+  author_name: string;
+  body: string;
+  request_id: string | null;
+  run_id: string | null;
+  created_at: string;
+}
+
+const COMMENT_COLUMNS = 'id, task_id, author_kind, author_name, body, request_id, run_id, created_at';
+
+interface RunRow {
+  id: string;
+  task_id: string;
+  kind: AgentRun['kind'];
+  status: AgentRun['status'];
+  started_at: string;
+  finished_at: string | null;
+}
+
+const toRun = (r: RunRow): AgentRun => ({
+  id: r.id,
+  taskId: r.task_id,
+  kind: r.kind,
+  status: r.status,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+});
+
+const toComment = (r: CommentRow): TaskComment => ({
+  id: r.id,
+  taskId: r.task_id,
+  authorKind: r.author_kind === 'agent' ? 'agent' : 'user',
+  authorName: r.author_name,
+  body: r.body,
+  requestId: r.request_id,
+  runId: r.run_id ?? null,
+  createdAt: r.created_at,
+});
+
+const commentToRow = (c: TaskComment & { deletedAt?: string | null }): Row => ({
+  id: c.id,
+  task_id: c.taskId,
+  author_kind: c.authorKind,
+  author_name: c.authorName,
+  body: c.body,
+  request_id: c.requestId ?? null,
+  run_id: c.runId ?? null,
+  created_at: c.createdAt,
+  deleted_at: c.deletedAt ?? null,
+});
+
+export async function createSqliteRepositories(dbUrl: string): Promise<Repositories> {
   // Opening the database runs any pending migrations.
-  const db = await Database.load(DB_URL);
+  const db = await Database.load(dbUrl);
 
   const selectTasks = async (where: string, params: unknown[]): Promise<Task[]> => {
     const rows = await db.select<TaskRow[]>(
@@ -334,6 +400,50 @@ export async function createSqliteRepositories(): Promise<Repositories> {
     const [task] = await selectTasks('id = $1', [id]);
     if (!task) throw new Error('This task no longer exists.');
     return task;
+  };
+
+  /** Inserts a new pending task. With `ifAbsent`, an existing row with this id (even deleted) wins. Returns rows inserted. */
+  const insertTask = async (
+    id: string,
+    draft: TaskDraft,
+    sortOrder: number,
+    ifAbsent: boolean,
+    origin: TaskOrigin = MANUAL_ORIGIN,
+  ): Promise<number> => {
+    const now = nowIso();
+    const result = await db.execute(
+      `INSERT ${ifAbsent ? 'OR IGNORE ' : ''}INTO tasks (id, title, description, notes, task_date, week_start, start_time,
+         estimated_minutes, actual_minutes, priority, category, status, sort_order, source, agent_name, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12, $13, $14, $15, $16)`,
+      [
+        id,
+        draft.title,
+        draft.description,
+        draft.notes,
+        draft.taskDate,
+        draft.weekStart,
+        draft.startTime,
+        draft.estimatedMinutes,
+        draft.actualMinutes,
+        draft.priority,
+        draft.category,
+        sortOrder,
+        origin.source,
+        origin.agentName,
+        now,
+        now,
+      ],
+    );
+    return result.rowsAffected;
+  };
+
+  const selectBridge = async (where: string, params: unknown[]): Promise<BridgeRequestRecord | null> => {
+    const rows = await db.select<{ request_id: string; kind: 'create_task'; payload: string; task_id: string; created_at: string }[]>(
+      `SELECT request_id, kind, payload, task_id, created_at FROM bridge_requests WHERE ${where} LIMIT 1`,
+      params,
+    );
+    const r = rows[0];
+    return r ? { requestId: r.request_id, kind: r.kind, payload: r.payload, taskId: r.task_id, createdAt: r.created_at } : null;
   };
 
   const getReminder = async (id: string): Promise<Reminder> => {
@@ -369,6 +479,18 @@ export async function createSqliteRepositories(): Promise<Repositories> {
   };
 
   /** Inserts one row; column names come from our own mappers, never from the file. */
+  /** Inserts a row, or overwrites every column of the row with the same key. */
+  const upsert = async (table: string, row: Row, key = 'id') => {
+    const columns = Object.keys(row);
+    const placeholders = columns.map((_, i) => `$${i + 1}`);
+    const updates = columns.filter((c) => c !== key).map((c) => `${c} = excluded.${c}`);
+    await db.execute(
+      `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders.join(', ')})
+       ON CONFLICT(${key}) DO UPDATE SET ${updates.join(', ')}`,
+      Object.values(row),
+    );
+  };
+
   const insert = async (table: string, row: Row) => {
     const columns = Object.keys(row);
     const placeholders = columns.map((_, i) => `$${i + 1}`);
@@ -462,29 +584,16 @@ export async function createSqliteRepositories(): Promise<Repositories> {
 
       async create(draft: TaskDraft, sortOrder?: number) {
         const id = crypto.randomUUID();
-        const now = nowIso();
-        await db.execute(
-          `INSERT INTO tasks (id, title, description, notes, task_date, week_start, start_time, estimated_minutes,
-             actual_minutes, priority, category, status, sort_order, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12, $13, $14)`,
-          [
-            id,
-            draft.title,
-            draft.description,
-            draft.notes,
-            draft.taskDate,
-            draft.weekStart,
-            draft.startTime,
-            draft.estimatedMinutes,
-            draft.actualMinutes,
-            draft.priority,
-            draft.category,
-            sortOrder ?? Date.now(),
-            now,
-            now,
-          ],
-        );
+        await insertTask(id, draft, sortOrder ?? Date.now(), false);
         return getTask(id);
+      },
+
+      async createWithId(id: string, draft: TaskDraft, origin: TaskOrigin) {
+        return (await insertTask(id, draft, Date.now(), true, origin)) > 0;
+      },
+
+      async restoreCopy(task: Task) {
+        await upsert('tasks', { ...taskToRow({ ...task, deletedAt: null }), updated_at: nowIso() });
       },
 
       async update(id: string, patch: TaskPatch) {
@@ -528,6 +637,82 @@ export async function createSqliteRepositories(): Promise<Repositories> {
       },
       async remove(id) {
         await db.execute('UPDATE task_attachments SET deleted_at = $1 WHERE id = $2', [nowIso(), id]);
+      },
+      async restoreCopy(a) {
+        await upsert('task_attachments', {
+          id: a.id,
+          task_id: a.taskId,
+          file_name: a.fileName,
+          stored_path: a.storedPath,
+          created_at: a.createdAt,
+          deleted_at: null,
+        });
+      },
+    },
+
+    comments: {
+      async listForTask(taskId) {
+        const rows = await db.select<CommentRow[]>(
+          `SELECT ${COMMENT_COLUMNS} FROM task_comments WHERE task_id = $1 AND deleted_at IS NULL ORDER BY created_at, rowid`,
+          [taskId],
+        );
+        return rows.map(toComment);
+      },
+      async add(draft: CommentDraft, requestId?: string) {
+        const id = crypto.randomUUID();
+        // The unique request_id makes a replayed bridge request a no-op; the earlier comment is returned.
+        await db.execute(
+          `INSERT OR IGNORE INTO task_comments (id, task_id, author_kind, author_name, body, request_id, run_id, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [id, draft.taskId, draft.authorKind, draft.authorName, draft.body, requestId ?? null, draft.runId ?? null, nowIso()],
+        );
+        const rows = await db.select<CommentRow[]>(
+          requestId
+            ? `SELECT ${COMMENT_COLUMNS} FROM task_comments WHERE request_id = $1`
+            : `SELECT ${COMMENT_COLUMNS} FROM task_comments WHERE id = $1`,
+          [requestId ?? id],
+        );
+        if (!rows[0]) throw new Error('Could not save the comment.');
+        return toComment(rows[0]);
+      },
+      async getByRequest(requestId) {
+        const rows = await db.select<CommentRow[]>(`SELECT ${COMMENT_COLUMNS} FROM task_comments WHERE request_id = $1`, [requestId]);
+        return rows[0] ? toComment(rows[0]) : null;
+      },
+      async remove(id) {
+        await db.execute('UPDATE task_comments SET deleted_at = $1 WHERE id = $2', [nowIso(), id]);
+      },
+      async restoreCopy(comment) {
+        await upsert('task_comments', commentToRow({ ...comment, deletedAt: null }));
+      },
+    },
+
+    runs: {
+      async start(taskId, kind, staleBefore) {
+        const now = nowIso();
+        await db.execute(
+          `UPDATE agent_runs SET status = 'interrupted', finished_at = $1
+           WHERE task_id = $2 AND status = 'running' AND started_at < $3`,
+          [now, taskId, staleBefore],
+        );
+        const id = crypto.randomUUID();
+        // The partial unique index allows one running run per task; a second start inserts nothing.
+        const result = await db.execute(
+          `INSERT OR IGNORE INTO agent_runs (id, task_id, kind, status, started_at) VALUES ($1, $2, $3, 'running', $4)`,
+          [id, taskId, kind, now],
+        );
+        if (result.rowsAffected === 0) return null;
+        return { id, taskId, kind, status: 'running', startedAt: now, finishedAt: null };
+      },
+      async finish(id, status) {
+        await db.execute(`UPDATE agent_runs SET status = $1, finished_at = $2 WHERE id = $3 AND status = 'running'`, [status, nowIso(), id]);
+      },
+      async listForTask(taskId) {
+        const rows = await db.select<RunRow[]>(
+          'SELECT id, task_id, kind, status, started_at, finished_at FROM agent_runs WHERE task_id = $1 ORDER BY started_at DESC, rowid DESC',
+          [taskId],
+        );
+        return rows.map(toRun);
       },
     },
 
@@ -718,7 +903,7 @@ export async function createSqliteRepositories(): Promise<Repositories> {
     backup: {
       async exportAll(): Promise<BackupData> {
         type WithDeleted<R> = R & { deleted_at: string | null };
-        const [tasks, attachments, notes, reminders, reminderTypes, series, settings, leaves] = await Promise.all([
+        const [tasks, attachments, notes, reminders, reminderTypes, series, settings, leaves, comments] = await Promise.all([
           db.select<WithDeleted<TaskRow>[]>(`SELECT ${TASK_COLUMNS}, deleted_at FROM tasks`, []),
           db.select<WithDeleted<AttachmentRow>[]>(
             'SELECT id, task_id, file_name, stored_path, created_at, deleted_at FROM task_attachments',
@@ -733,6 +918,7 @@ export async function createSqliteRepositories(): Promise<Repositories> {
           db.select<WithDeleted<SeriesRow>[]>(`SELECT ${SERIES_COLUMNS}, deleted_at FROM task_series`, []),
           db.select<{ key: string; value: string }[]>('SELECT key, value FROM settings', []),
           db.select<WithDeleted<LeaveRow>[]>(`SELECT ${LEAVE_COLUMNS}, deleted_at FROM leaves`, []),
+          db.select<WithDeleted<CommentRow>[]>(`SELECT ${COMMENT_COLUMNS}, deleted_at FROM task_comments`, []),
         ]);
         return {
           tasks: tasks.map((r) => ({ ...toTask(r), deletedAt: r.deleted_at })),
@@ -748,13 +934,14 @@ export async function createSqliteRepositories(): Promise<Repositories> {
           })),
           series: series.map((r) => ({ ...toSeries(r), deletedAt: r.deleted_at })),
           leaves: leaves.map((r) => ({ ...toLeave(r), deletedAt: r.deleted_at })),
+          comments: comments.map((r) => ({ ...toComment(r), deletedAt: r.deleted_at })),
           settings: Object.fromEntries(settings.map((r) => [r.key, r.value])),
         };
       },
 
       async replaceAll(data: BackupData) {
         // Children before parents (foreign keys are enforced).
-        for (const table of ['task_attachments', 'tasks', 'task_series', 'reminders', 'reminder_types', 'daily_notes', 'leaves', 'settings']) {
+        for (const table of ['agent_runs', 'task_comments', 'task_attachments', 'tasks', 'task_series', 'reminders', 'reminder_types', 'daily_notes', 'leaves', 'settings']) {
           await db.execute(`DELETE FROM ${table}`, []);
         }
         const now = nowIso();
@@ -796,7 +983,28 @@ export async function createSqliteRepositories(): Promise<Repositories> {
         for (const [key, value] of Object.entries(data.settings)) {
           await insert('settings', { key, value, updated_at: now });
         }
+        // After the tasks (foreign key). Comments on tasks missing from the backup are skipped.
+        const taskIds = new Set(data.tasks.map((t) => t.id));
+        for (const c of data.comments ?? []) {
+          if (taskIds.has(c.taskId)) await insert('task_comments', commentToRow(c));
+        }
       },
+    },
+
+    bridge: {
+      async claim(record) {
+        // The primary key makes a replayed request id a no-op; the earlier record is returned.
+        await db.execute(
+          `INSERT OR IGNORE INTO bridge_requests (request_id, kind, payload, task_id, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [record.requestId, record.kind, record.payload, record.taskId, nowIso()],
+        );
+        const stored = await selectBridge('request_id = $1', [record.requestId]);
+        if (!stored) throw new Error('Could not record the bridge request.');
+        return stored;
+      },
+      get: (requestId) => selectBridge('request_id = $1', [requestId]),
+      findByTask: (taskId) => selectBridge('task_id = $1', [taskId]),
     },
 
     settings: {

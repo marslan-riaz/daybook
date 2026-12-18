@@ -1,5 +1,6 @@
 mod agent_run;
 mod bridge;
+mod build_test;
 mod files;
 mod notify;
 mod scheduler;
@@ -273,6 +274,98 @@ async fn agent_run_claude_once(
     .map_err(|e| e.to_string())?
 }
 
+// ---- Build and test: Claude builds, Codex tests (see build_test.rs) -------------------
+
+fn agent_dirs(app: &AppHandle) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let runs = app.path().app_data_dir().map_err(|e| e.to_string())?.join("agent-runs");
+    Ok((runs, std::env::temp_dir().join("nudge-runs")))
+}
+
+/// Read-only account checks: which account and billing route each tool would use.
+#[tauri::command]
+async fn agent_account_status() -> Vec<build_test::AccountStatus> {
+    tauri::async_runtime::spawn_blocking(|| {
+        vec![
+            build_test::account_status("claude", agent_run::find_claude(), &["auth", "status", "--json"]),
+            build_test::account_status("codex", build_test::find_codex(), &["login", "status"]),
+        ]
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Phase 1: Claude builds in a disposable, sandboxed checkout; its exact changes are saved.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn agent_build(
+    app: AppHandle,
+    run_id: String,
+    selected: String,
+    configured: String,
+    expected_base: String,
+    prompt: String,
+    timeout_secs: u64,
+) -> Result<build_test::BuildSnapshot, String> {
+    let program = agent_run::find_claude().ok_or("Claude Code (the claude command) was not found on this Mac.")?;
+    let (runs_dir, work_root) = agent_dirs(&app)?;
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(30, agent_run::MAX_TIMEOUT_SECS));
+    tauri::async_runtime::spawn_blocking(move || {
+        build_test::build(build_test::PhaseRequest {
+            run_id: &run_id,
+            selected: &selected,
+            configured: &configured,
+            expected_base: &expected_base,
+            prompt: &prompt,
+            timeout,
+            launcher: agent_run::claude_launcher(program),
+            runs_dir: &runs_dir,
+            work_root: &work_root,
+            sandboxed: true,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Phase 2: Codex builds and tests exactly that change in a fresh, sandboxed checkout.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn agent_test(
+    app: AppHandle,
+    run_id: String,
+    selected: String,
+    configured: String,
+    expected_base: String,
+    expected_tree: String,
+    prompt: String,
+    ticket: String,
+    timeout_secs: u64,
+) -> Result<build_test::TestObservation, String> {
+    let program = build_test::find_codex().ok_or("Codex (the codex command) was not found on this Mac.")?;
+    let (runs_dir, work_root) = agent_dirs(&app)?;
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(30, agent_run::MAX_TIMEOUT_SECS));
+    tauri::async_runtime::spawn_blocking(move || {
+        build_test::test(
+            build_test::PhaseRequest {
+                run_id: &run_id,
+                selected: &selected,
+                configured: &configured,
+                expected_base: &expected_base,
+                prompt: &prompt,
+                timeout,
+                launcher: build_test::codex_launcher(program),
+                runs_dir: &runs_dir,
+                work_root: &work_root,
+                sandboxed: true,
+            },
+            &expected_tree,
+            &ticket,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ---- Window and menu bar -------------------------------------------------------------
 
 /// Brings the main window back (it is hidden, not closed, when the user closes it)
@@ -384,7 +477,10 @@ pub fn run() {
             agent_run_preflight,
             agent_run_claude_path,
             agent_run_claude_once,
-            pick_folder
+            pick_folder,
+            agent_account_status,
+            agent_build,
+            agent_test
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nudge");

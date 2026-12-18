@@ -126,8 +126,8 @@ export type AgentRunStatus = 'running' | 'ready_for_review' | 'needs_input' | 'i
 export interface AgentRun {
   id: string;
   taskId: string;
-  /** `dry_run`: simulated stub agents. `claude_once`: one real Claude run, started by hand. */
-  kind: 'dry_run' | 'claude_once';
+  /** `dry_run`: simulated stub agents. `claude_once`: one real Claude run. `build_and_test`: Claude builds, Codex tests. */
+  kind: 'dry_run' | 'claude_once' | 'build_and_test';
   status: AgentRunStatus;
   startedAt: string;
   finishedAt: string | null;

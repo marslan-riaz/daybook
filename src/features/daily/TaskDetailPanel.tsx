@@ -15,6 +15,7 @@ import { Attachments } from './Attachments';
 import { TaskComments } from './TaskComments';
 import { DryRunPanel } from './DryRunPanel';
 import { ClaudeRunPanel } from './ClaudeRunPanel';
+import { BuildTestPanel } from './BuildTestPanel';
 import { COMMENTS_WORKSPACE } from '@/domain/bridge';
 import { RepeatSection } from './RepeatSection';
 import { TaskFields } from './TaskFields';
@@ -163,6 +164,7 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       {/* Comments: the Agents space's conversation with the agents working on its tasks. */}
       {workspace === COMMENTS_WORKSPACE ? <DryRunPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE ? <ClaudeRunPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE ? <BuildTestPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE ? <TaskComments taskId={task.id} /> : null}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">

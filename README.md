@@ -200,6 +200,13 @@ Each open ticket in the Agents space has two run actions in its details:
   4. The diff (with the full diff saved under `<app data>/agent-runs/`) or the blocker is added to the ticket's comments.
 
   No retries, commits, pushes, merges or ticket changes. It uses your Claude account and its usage limits. One run at a time per ticket.
+- **Build and test** (real, two agents): Claude builds, Codex tests, Nudge posts **Verified**, **Failed** or **Blocked** with the test evidence on the original ticket.
+  1. The confirmation shows the ticket, billing repo, selected folder and exact base revision, and a **Check accounts** button that runs each tool's own read-only status (`claude auth status --json`, `codex login status`) and shows which account and billing route it uses. A tool that is missing, signed out or on an API key is refused; you tick that you checked both before **Start** is enabled.
+  2. Claude builds once in a disposable checkout. Before it is removed, everything (new files included) is staged, the exact Git tree id is recorded and the patch is saved to `<app data>/agent-runs/<run>/`.
+  3. Codex gets a fresh disposable checkout at the same revision with that patch applied; Nudge checks it is exactly Claude's tree (never the base) before Codex starts. Codex reads the ticket requirements and the patch in `.nudge/`, builds and tests, and writes `.nudge/test-report.json`.
+  4. Nudge decides: **Verified** only if the checkout held the exact change at the confirmed revision, Codex did not edit proposed files or commit, it finished in time, and its report says pass, names the same repo, revision and change, and shows passing commands. A matching report that says fail is **Failed**; anything else is **Blocked**.
+
+  Each agent runs under a macOS sandbox that blocks your home folder (the main checkout included) and /Volumes, except its own checkout and the tools' config and cache folders. API keys are never passed to either agent. No retries, commits, pushes, merges, QA tickets or ticket changes. Codex is launched as `codex exec --sandbox workspace-write --skip-git-repo-check -`; check those flags against your installed Codex before the first live run.
 
 ## Where your data lives
 

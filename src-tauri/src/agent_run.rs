@@ -118,7 +118,7 @@ pub fn find_claude() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -199,18 +199,18 @@ pub struct RunRequest<'a> {
     pub work_root: &'a Path,
 }
 
-fn is_safe_id(value: &str) -> bool {
+pub(crate) fn is_safe_id(value: &str) -> bool {
     !value.is_empty() && value.len() <= 64 && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// Removes the worktree when dropped, so it never outlives the run.
-struct WorktreeGuard {
-    repo: PathBuf,
-    path: PathBuf,
+pub(crate) struct WorktreeGuard {
+    pub(crate) repo: PathBuf,
+    pub(crate) path: PathBuf,
 }
 
 impl WorktreeGuard {
-    fn remove(&self) -> bool {
+    pub(crate) fn remove(&self) -> bool {
         let _ = git(&self.repo, &["worktree", "remove", "--force", &self.path.to_string_lossy()]);
         let _ = fs::remove_dir_all(&self.path);
         let _ = git(&self.repo, &["worktree", "prune"]);
@@ -224,7 +224,7 @@ impl Drop for WorktreeGuard {
     }
 }
 
-fn read_capped(mut source: impl Read + Send + 'static) -> thread::JoinHandle<String> {
+pub(crate) fn read_capped(mut source: impl Read + Send + 'static) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 8192];
@@ -241,7 +241,7 @@ fn read_capped(mut source: impl Read + Send + 'static) -> thread::JoinHandle<Str
 }
 
 /// The agent's final text: Claude's JSON `result` when present, otherwise the raw output.
-fn final_message(stdout: &str, stderr: &str) -> String {
+pub(crate) fn final_message(stdout: &str, stderr: &str) -> String {
     let parsed = serde_json::from_str::<serde_json::Value>(stdout.trim()).ok();
     let text = parsed
         .as_ref()
@@ -374,7 +374,7 @@ pub fn run_once(req: RunRequest) -> Result<RunOutcome, String> {
     })
 }
 
-fn short(sha: &str) -> &str {
+pub(crate) fn short(sha: &str) -> &str {
     &sha[..sha.len().min(12)]
 }
 

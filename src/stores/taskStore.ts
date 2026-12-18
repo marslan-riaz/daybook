@@ -6,6 +6,9 @@ import { runDryRun, type DryRunResult } from './dryRun';
 import { checkClaudeRun, startClaudeRun, type ClaudeCheck, type ClaudeRunResult } from './claudeRun';
 import { desktopLauncher, type AgentLauncher } from '@/platform/agentRun';
 import type { ClaudePreflight } from '@/domain/claudeRun';
+import type { AccountStatus } from '@/domain/buildTest';
+import { startBuildAndTest, type BuildTestResult } from './buildTest';
+import { claudeBuilder, codexTester, type BuilderAgent, type TesterAgent } from '@/platform/buildTest';
 import type { DryRunScenario } from '@/domain/dryRun';
 import { commentProblem, userAuthorName } from '@/domain/comments';
 import { useSettingsStore } from './settingsStore';
@@ -62,6 +65,14 @@ interface TaskState {
   startDryRun: (taskId: string, scenario: DryRunScenario) => Promise<DryRunResult>;
   /** "Run Claude once", step 1: checks the ticket and folder and reads the base revision. Starts nothing. */
   checkClaudeRun: (taskId: string, selectedFolder: string, launcher?: AgentLauncher) => Promise<ClaudeCheck>;
+  /**
+   * Build and test, after the user confirmed the ticket, folder, revision and both accounts:
+   * Claude builds, Codex tests, the verdict goes on the ticket (see src/stores/buildTest.ts).
+   */
+  runBuildAndTest: (
+    confirmed: { taskId: string; selected: string; preflight: ClaudePreflight; accounts: AccountStatus[] },
+    agents?: { builder: BuilderAgent; tester: TesterAgent },
+  ) => Promise<BuildTestResult>;
   /** Step 2, after the user confirmed what step 1 showed: one real Claude run (see src/stores/claudeRun.ts). */
   runClaudeOnce: (
     confirmed: { taskId: string; selected: string; preflight: ClaudePreflight },
@@ -210,6 +221,26 @@ export const useTaskStore = create<TaskState>((set, get) => {
     async checkClaudeRun(taskId, selectedFolder, launcher = desktopLauncher) {
       if (getActiveWorkspace() !== 'agents') return { ok: false, reason: 'Run Claude once works on Agents tickets only.' };
       return checkClaudeRun(await getRepositories(), launcher, taskId, useSettingsStore.getState().billingRepoPath, selectedFolder);
+    },
+
+    async runBuildAndTest(confirmed, agents = { builder: claudeBuilder, tester: codexTester }) {
+      if (getActiveWorkspace() !== 'agents') return { started: false, reason: 'Build and test works on Agents tickets only.' };
+      const { billingRepoPath, claudeTimeoutMinutes } = useSettingsStore.getState();
+      const bump = () => set((s) => ({ version: s.version + 1 }));
+      try {
+        const result = await startBuildAndTest(
+          await getRepositories(),
+          agents.builder,
+          agents.tester,
+          { ...confirmed, configured: billingRepoPath, timeoutSecs: claudeTimeoutMinutes * 60 },
+          bump,
+        );
+        if (!result.started) set({ error: result.reason });
+        return result;
+      } catch (error) {
+        set({ error: message(error) });
+        return { started: false, reason: message(error) };
+      }
     },
 
     async runClaudeOnce(confirmed, launcher = desktopLauncher) {

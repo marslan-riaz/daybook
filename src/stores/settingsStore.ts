@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getActiveWorkspace, getRepositories, getRepositoriesFor } from '@/data';
+import { getActiveWorkspace, getPreferences, getRepositories, getRepositoriesFor } from '@/data';
 import {
   DEFAULT_DISPLAY_PREFS,
   isDateOrder,
@@ -15,10 +15,13 @@ import { DEFAULT_CLAUDE_TIMEOUT_MINUTES, MAX_CLAUDE_TIMEOUT_MINUTES } from '@/do
 
 const clampTimeout = (minutes: number) =>
   Number.isInteger(minutes) && minutes >= 1 ? Math.min(minutes, MAX_CLAUDE_TIMEOUT_MINUTES) : DEFAULT_CLAUDE_TIMEOUT_MINUTES;
-import { PRIMARY_WORKSPACE, SHARED_SETTING_KEYS, workspaceInfo, type WorkspaceId } from '@/domain/workspaces';
+import { SHARED_SETTING_KEYS, workspaceInfo, type WorkspaceId } from '@/domain/workspaces';
 
 interface SettingsState {
   loaded: boolean;
+  /** Set when a setting could not be read or saved. */
+  error: string | null;
+  clearError: () => void;
   /** The workspace the per-workspace values (working days, ...) were loaded from. */
   workspace: WorkspaceId | null;
   theme: ThemeSetting;
@@ -53,25 +56,26 @@ interface SettingsState {
 const isTheme = (value: string | undefined): value is ThemeSetting =>
   value === 'light' || value === 'dark' || value === 'system';
 
-/** Shared preferences live in the primary workspace; the rest belong to the active one. */
+/** Shared preferences are app-wide (see `getPreferences`); the rest belong to the active workspace. */
 async function persist(key: string, value: string) {
   try {
-    const { settings } = SHARED_SETTING_KEYS.has(key) ? await getRepositoriesFor(PRIMARY_WORKSPACE) : await getRepositories();
+    const settings = SHARED_SETTING_KEYS.has(key) ? await getPreferences() : (await getRepositories()).settings;
     await settings.set(key, value);
   } catch (error) {
     console.error(`Could not save setting "${key}"`, error);
+    useSettingsStore.setState({ error: `A setting was not saved: ${error instanceof Error ? error.message : String(error)}` });
   }
 }
 
-/** One workspace's settings, with the shared preferences taken from the primary workspace. */
+/** One workspace's settings, with the app-wide preferences on top. */
 export async function readSettings(id: WorkspaceId): Promise<Record<string, string>> {
-  const [own, primary] = await Promise.all([
+  const [own, shared] = await Promise.all([
     getRepositoriesFor(id).then((r) => r.settings.getAll()),
-    getRepositoriesFor(PRIMARY_WORKSPACE).then((r) => r.settings.getAll()),
+    getPreferences().then((preferences) => preferences.getAll()),
   ]);
   const all: Record<string, string> = {};
   for (const [key, value] of Object.entries(own)) if (!SHARED_SETTING_KEYS.has(key)) all[key] = value;
-  for (const [key, value] of Object.entries(primary)) if (SHARED_SETTING_KEYS.has(key)) all[key] = value;
+  for (const [key, value] of Object.entries(shared)) if (SHARED_SETTING_KEYS.has(key)) all[key] = value;
   return all;
 }
 
@@ -86,6 +90,8 @@ export function workCalendarSettings(id: WorkspaceId, all: Record<string, string
 
 export const useSettingsStore = create<SettingsState>((set) => ({
   loaded: false,
+  error: null,
+  clearError: () => set({ error: null }),
   workspace: null,
   theme: 'system',
   displayName: '',
@@ -100,6 +106,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     try {
       const id = getActiveWorkspace();
       const all = await readSettings(id);
+      // Ignore the answer if the workspace changed while this was loading.
+      if (getActiveWorkspace() !== id) return;
       const workspace = workspaceInfo(id);
       const minutes = Number(all.defaultTaskMinutes);
       const display = {
@@ -121,7 +129,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       });
     } catch (error) {
       console.error('Could not load settings', error);
-      set({ loaded: true });
+      set({ loaded: true, error: `Your settings could not be loaded: ${error instanceof Error ? error.message : String(error)}` });
     }
   },
 

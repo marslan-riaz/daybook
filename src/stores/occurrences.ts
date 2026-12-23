@@ -4,11 +4,15 @@ import { occurrenceDraft, occurrencesBetween } from '@/domain/recurrence';
 import { shiftDateKey, todayKey, weekStartOf } from '@/domain/time';
 import type { DateKey, Task } from '@/domain/types';
 import { isUntouchedOccurrence, plannedDate, type WorkCalendar } from '@/domain/workCalendar';
+import { isHosted } from '@/platform/runtime';
 import { useLeaveStore } from './leaveStore';
 import { useSettingsStore } from './settingsStore';
 
 /** Never generate more than this many days in one call. */
 const MAX_RANGE_DAYS = 62;
+
+/** Copies created at the same time: one by one on the Mac, several at once over a network. */
+const CREATE_AT_ONCE = isHosted ? 8 : 1;
 
 /** Series/range/calendar combinations already handled in this session, to skip repeat work. */
 const handled = new Set<string>();
@@ -76,11 +80,17 @@ export async function ensureOccurrences(
       if (await repos.tasks.discardGenerated(task.id)) changed += 1;
     }
 
-    for (const date of occurrencesBetween(series, start, end)) {
-      const target = plannedDate(series.kind, date, calendar);
-      if (target === null) continue;
-      const task = await repos.tasks.createOccurrence(occurrenceDraft(series, target, weekStartOf(target)), series.id, date);
-      if (task) changed += 1;
+    // Copies that are there already need no request (a deleted one is still refused by storage).
+    const present = new Set((await repos.tasks.listSeriesOccurrences(series.id, start)).map((t) => t.occurrenceDate));
+    const missing = [...occurrencesBetween(series, start, end)].filter((date) => !present.has(date));
+    for (let i = 0; i < missing.length; i += CREATE_AT_ONCE) {
+      const made = await Promise.all(
+        missing.slice(i, i + CREATE_AT_ONCE).map((date) => {
+          const target = plannedDate(series.kind, date, calendar);
+          return target && repos.tasks.createOccurrence(occurrenceDraft(series, target, weekStartOf(target)), series.id, date);
+        }),
+      );
+      changed += made.filter(Boolean).length;
     }
     handled.add(key);
   }

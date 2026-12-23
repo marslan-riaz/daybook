@@ -1,8 +1,7 @@
 import type { Key, ReactNode } from 'react';
 
 /**
- * The window layout: sidebar beside one scrolling page. No storage, so the Mac app and the
- * hosted web app share it. `topBar` is the hosted app's phone bar; the Mac app has none.
+ * The window layout: sidebar beside one scrolling page. `topBar` replaces the sidebar on phones.
  */
 export function AppShell({ sidebar, topBar, mainKey, children }: {
   sidebar: ReactNode;

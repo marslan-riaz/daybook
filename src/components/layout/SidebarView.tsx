@@ -4,8 +4,7 @@ import type { WorkspaceId } from '@/domain/workspaces';
 import { cn } from '@/lib/utils';
 
 /**
- * The look of the sidebar, without any storage. `Sidebar` (Mac app) and `HostedShell` (web app)
- * both render these, so the two stay the same.
+ * The look of the sidebar, without any storage.
  */
 const APP_NAME = import.meta.env.VITE_APP_NAME || 'Nudge';
 

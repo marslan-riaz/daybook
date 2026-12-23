@@ -1,10 +1,12 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { ArrowRight, ArrowRightLeft, Copy, Play, Square, Trash2, X } from 'lucide-react';
-import { otherWorkspaces, workspaceInfo } from '@/domain/workspaces';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { workspaceInfo } from '@/domain/workspaces';
+import { useOtherWorkspaces, useWorkspaceStore } from '@/stores/workspaceStore';
 import { SourceTag } from '@/components/SourceTag';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { mergeEdits } from '@/domain/merge';
+import { isHosted } from '@/platform/runtime';
 import { changedTemplateFields } from '@/domain/recurrence';
 import { draftFromTask, normalizeDraft, validateDraft } from '@/domain/tasks';
 import { elapsedSeconds, formatClock } from '@/domain/time';
@@ -20,6 +22,19 @@ import { COMMENTS_WORKSPACE } from '@/domain/bridge';
 import { RepeatSection } from './RepeatSection';
 import { TaskFields } from './TaskFields';
 
+/** Names for the fields another device can have changed at the same time. */
+const FIELD_LABEL: Partial<Record<keyof TaskDraft, string>> = {
+  title: 'title',
+  description: 'description',
+  notes: 'notes',
+  taskDate: 'date',
+  startTime: 'start time',
+  estimatedMinutes: 'estimate',
+  actualMinutes: 'actual time',
+  priority: 'priority',
+  category: 'category',
+};
+
 const sameDraft = (a: TaskDraft, b: TaskDraft) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Pop-up for viewing and editing the selected task. Closing it (X, Esc, click outside) clears the selection. */
@@ -31,10 +46,29 @@ export function TaskDetailPanel({ task }: { task: Task }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** For a repeating task whose shared fields changed: ask where the edit applies. */
   const [askScope, setAskScope] = useState(false);
+  const targets = useOtherWorkspaces();
+  /** Fields edited here that also changed elsewhere (another device, or the timer). */
+  const [clashes, setClashes] = useState<(keyof TaskDraft)[]>([]);
+  /** The stored copy the form was last filled from. */
+  const base = useRef({ id: task.id, draft: draftFromTask(task) });
 
-  // Reload the form when another task is selected or this one changes underneath (e.g. timer stopped).
+  // Reload the form when another task is selected or this one changes underneath (the timer
+  // stopped, another device saved it). Unsaved edits to other fields are kept.
   useEffect(() => {
-    setDraft(draftFromTask(task));
+    const stored = draftFromTask(task);
+    const before = base.current;
+    base.current = { id: task.id, draft: stored };
+    if (before.id === task.id && !sameDraft(draft, before.draft)) {
+      const { merged, conflicts } = mergeEdits(before.draft, draft, stored);
+      const mine = normalizeDraft(draft);
+      const real = conflicts.filter((key) => key in FIELD_LABEL && mine[key] !== stored[key]);
+      // The same value saved from here comes back trimmed; that is not a clash.
+      setDraft({ ...merged, ...Object.fromEntries(conflicts.filter((key) => !real.includes(key)).map((key) => [key, stored[key]])) });
+      setClashes(real);
+      return;
+    }
+    setDraft(stored);
+    setClashes([]);
     setProblems([]);
     setConfirmDelete(false);
     setAskScope(false);
@@ -84,24 +118,26 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       </div>
 
       <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-7 py-5">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className={targets.length > 0 ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3'}>
+      {targets.length > 0 ? (
       <div role="group" aria-label="Move to another space" className="flex flex-col gap-2 rounded-[8px] bg-raised p-3">
         <span className="text-[13px] text-muted">In {workspaceInfo(workspace).label}. Move this task to:</span>
         <div className="grid grid-cols-2 gap-2">
-          {otherWorkspaces(workspace).map((target) => (
+          {targets.map(({ id, label }) => (
             <Button
-              key={target}
+              key={id}
               size="sm"
-              aria-label={`Move to ${workspaceInfo(target).label}`}
-              title={`Move this task to ${workspaceInfo(target).label}, with its notes, time and images`}
-              onClick={() => void moveToWorkspace(task, target)}
+              aria-label={`Move to ${label}`}
+              title={`Move this task to ${label}, with its notes, time and images`}
+              onClick={() => void moveToWorkspace(task, id)}
             >
               <ArrowRightLeft size={13} aria-hidden="true" />
-              {workspaceInfo(target).label}
+              {label}
             </Button>
           ))}
         </div>
       </div>
+      ) : null}
 
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-[8px] bg-raised p-3">
         <div className="flex flex-col gap-1">
@@ -133,6 +169,27 @@ export function TaskDetailPanel({ task }: { task: Task }) {
         </p>
       ) : null}
 
+      {clashes.length > 0 ? (
+        <div role="alert" className="flex flex-wrap items-center justify-end gap-2 rounded-[8px] bg-high-bg px-3 py-2.5">
+          <span className="flex-1 basis-[240px] text-[13px] text-high">
+            While you were editing, this task’s {clashes.map((key) => FIELD_LABEL[key]).join(', ')} changed elsewhere.
+          </span>
+          <Button size="sm" onClick={() => setClashes([])}>
+            Keep my changes
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              setDraft(draftFromTask(task));
+              setClashes([]);
+            }}
+          >
+            Load newer version
+          </Button>
+        </div>
+      ) : null}
+
       {askScope ? (
         <div role="group" aria-label="Apply changes to" className="flex flex-wrap items-center justify-end gap-2 rounded-[8px] bg-raised px-3 py-2.5">
           <span className="flex-1 text-[13px]">This task repeats. Apply the changes to:</span>
@@ -151,7 +208,7 @@ export function TaskDetailPanel({ task }: { task: Task }) {
           <Button disabled={!dirty} onClick={() => setDraft(draftFromTask(task))}>
             Discard
           </Button>
-          <Button variant="primary" disabled={!dirty} onClick={() => void save()}>
+          <Button variant="primary" disabled={!dirty || clashes.length > 0} onClick={() => void save()}>
             Save changes
           </Button>
         </div>
@@ -163,8 +220,13 @@ export function TaskDetailPanel({ task }: { task: Task }) {
 
       {/* Comments: the Agents space's conversation with the agents working on its tasks. */}
       {workspace === COMMENTS_WORKSPACE ? <DryRunPanel task={task} /> : null}
-      {workspace === COMMENTS_WORKSPACE ? <ClaudeRunPanel task={task} /> : null}
-      {workspace === COMMENTS_WORKSPACE ? <BuildTestPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE && !isHosted ? <ClaudeRunPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE && !isHosted ? <BuildTestPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE && isHosted ? (
+        <p className="m-0 border-t border-line pt-4 text-[13px] text-muted">
+          Run Claude once and Build and test work only in the Mac app, because they use folders and tools on that Mac.
+        </p>
+      ) : null}
       {workspace === COMMENTS_WORKSPACE ? <TaskComments taskId={task.id} /> : null}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">

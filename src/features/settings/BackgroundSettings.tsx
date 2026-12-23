@@ -66,11 +66,19 @@ export function BackgroundSettings() {
     }
   };
 
+  // No switches here in a browser: none of them could do anything.
+  if (!backgroundAvailable) {
+    return (
+      <SettingsGroup id="settings-background" title="Notifications and startup">
+        <SettingRow description="The daily planning notification, reminder alerts while the app is closed, and launch at startup work only in the Mac app. Here, due reminders and overdue tasks show as counts in the menu and on the Dashboard whenever Nudge is open." />
+      </SettingsGroup>
+    );
+  }
+
   return (
     <SettingsGroup
       id="settings-background"
       title="Notifications and startup"
-      description={!backgroundAvailable ? 'These work in the desktop app only.' : undefined}
       after={
         note ? (
           <p role={note.error ? 'alert' : 'status'} className={note.error ? 'm-0 rounded-[8px] bg-urg-bg px-3 py-2 text-[13px] text-urg' : 'm-0 text-[13px] text-muted'}>
@@ -93,13 +101,13 @@ export function BackgroundSettings() {
           aria-label="Reminder time"
           className="w-[130px] font-mono tabular-nums"
           value={planning.time}
-          disabled={!backgroundAvailable || !planning.enabled}
+          disabled={!planning.enabled}
           onChange={(e) => e.target.value && void savePlanning({ ...planning, time: e.target.value })}
         />
         <Toggle
           label="Daily planning reminder"
           checked={planning.enabled}
-          onChange={(enabled) => backgroundAvailable && void savePlanning({ ...planning, enabled })}
+          onChange={(enabled) => void savePlanning({ ...planning, enabled })}
         />
       </SettingRow>
 
@@ -116,22 +124,22 @@ export function BackgroundSettings() {
           aria-label="Default reminder time"
           className="w-[130px] font-mono tabular-nums"
           value={planning.reminderTime ?? planning.time}
-          disabled={!backgroundAvailable || !planning.remindersEnabled}
+          disabled={!planning.remindersEnabled}
           onChange={(e) => e.target.value && void savePlanning({ ...planning, reminderTime: e.target.value })}
         />
         <Toggle
           label="Reminder alerts"
           checked={planning.remindersEnabled}
-          onChange={(remindersEnabled) => backgroundAvailable && void savePlanning({ ...planning, remindersEnabled })}
+          onChange={(remindersEnabled) => void savePlanning({ ...planning, remindersEnabled })}
         />
       </SettingRow>
 
       <SettingRow title="Launch at startup" description="Nudge starts in the menu bar when you log in, so reminders still arrive.">
-        <Toggle label="Launch at startup" checked={launch} onChange={(enabled) => backgroundAvailable && void toggleLaunch(enabled)} />
+        <Toggle label="Launch at startup" checked={launch} onChange={(enabled) => void toggleLaunch(enabled)} />
       </SettingRow>
 
       <SettingRow description="Closing the window keeps Nudge running in the menu bar. Use Quit Nudge in its menu (or ⌘Q) to stop it.">
-        <Button size="sm" disabled={!backgroundAvailable} onClick={() => void test()}>
+        <Button size="sm" onClick={() => void test()}>
           Send a test notification
         </Button>
       </SettingRow>

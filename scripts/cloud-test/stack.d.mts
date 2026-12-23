@@ -1,0 +1,14 @@
+import type { Pool } from 'pg';
+export type AccountName = 'owner' | 'one' | 'two' | 'stranger';
+export interface RequestInfo { method: string; path: string; search: string; body: string; signedIn: boolean }
+export interface Stack {
+  url: string;
+  key: string;
+  db: Pick<Pool, 'query'>;
+  control: { hook: null | ((r: RequestInfo) => unknown); requests: RequestInfo[] };
+  log(): string;
+  stop(): Promise<void>;
+}
+export const ACCOUNTS: Record<AccountName, { id: string; email: string }>;
+export const PASSWORD: string;
+export function startStack(): Promise<Stack>;

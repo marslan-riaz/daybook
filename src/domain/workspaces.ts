@@ -29,7 +29,5 @@ export const isWorkspaceId = (value: unknown): value is WorkspaceId => WORKSPACE
 
 export const workspaceInfo = (id: WorkspaceId): WorkspaceInfo => WORKSPACES.find((w) => w.id === id) ?? WORKSPACES[0];
 
-export const otherWorkspaces = (id: WorkspaceId): WorkspaceId[] => WORKSPACE_IDS.filter((w) => w !== id);
-
 /** Settings keys shared by every workspace; they are stored in the primary workspace. */
 export const SHARED_SETTING_KEYS = new Set(['theme', 'displayName', 'timeFormat', 'dateOrder', 'weekStartsOn']);

@@ -6,16 +6,16 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ListChecks,
+  LogOut,
   Mail,
   Search,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
-import { SearchDialog } from '@/features/search/SearchDialog';
-import { useEffect, useState } from 'react';
 import { dueReminders, toLocalDateTime } from '@/domain/reminders';
 import { todayKey } from '@/domain/time';
 import { useNow } from '@/hooks/useNow';
+import { useAccountStore } from '@/stores/accountStore';
 import { useReminderStore } from '@/stores/reminderStore';
 import { useTaskStore } from '@/stores/taskStore';
 import { useUiStore, type Route } from '@/stores/uiStore';
@@ -33,45 +33,40 @@ const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
   { route: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export function Sidebar() {
+/** `onNavigate` runs after any choice; the phone drawer closes itself with it. */
+export function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   const route = useUiStore((s) => s.route);
-  const navigate = useUiStore((s) => s.navigate);
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen);
+  const account = useAccountStore((s) => s.account);
+  const navigate = (target: Route) => {
+    useUiStore.getState().navigate(target);
+    onNavigate?.();
+  };
   const overdueCount = useTaskStore((s) => s.overdue.length);
   const reminders = useReminderStore((s) => s.reminders);
   const now = useNow(true, 60_000);
   const dueCount = dueReminders(reminders, todayKey(), toLocalDateTime(now)).length;
-  const [searchOpen, setSearchOpen] = useState(false);
   const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
-  // ⌘K (Ctrl+K elsewhere) opens search from any screen.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setSearchOpen(true);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   return (
-    <SidebarFrame>
+    <SidebarFrame className={className}>
       <div className="flex flex-col gap-1.5">
         <SidebarItem icon={LayoutGrid} label="All spaces" active={route === 'overview'} onClick={() => navigate('overview')} />
-        <WorkspaceSwitcher />
+        <WorkspaceSwitcher onSwitch={onNavigate} />
       </div>
 
       <button
         type="button"
-        onClick={() => setSearchOpen(true)}
+        onClick={() => {
+          onNavigate?.();
+          setSearchOpen(true);
+        }}
         className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[8px] border border-line bg-panel px-2.5 text-left text-muted shadow-card transition-colors hover:border-line-strong hover:text-text"
       >
         <Search size={15} aria-hidden="true" />
         <span className="flex-1 text-[13px]">Search</span>
         <kbd className="font-mono text-[11px] text-muted">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
       <div className="flex flex-col gap-0.5">
         {NAV.map(({ route: target, label, icon }) => (
@@ -89,6 +84,15 @@ export function Sidebar() {
           </SidebarItem>
         ))}
       </div>
+
+      {account ? (
+        <div className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+          <span className="truncate px-2.5 text-[12px] text-muted" title={account.email}>
+            {account.email}
+          </span>
+          <SidebarItem icon={LogOut} label="Sign out" onClick={account.signOut} />
+        </div>
+      ) : null}
     </SidebarFrame>
   );
 }

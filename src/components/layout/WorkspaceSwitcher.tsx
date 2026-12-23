@@ -1,31 +1,18 @@
-import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
-import { WORKSPACES } from '@/domain/workspaces';
+import { isHosted } from '@/platform/runtime';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { WORKSPACE_ICONS, workspaceTile, workspaceTray } from './SidebarView';
 
-/** Office, Personal and Agents: separate tracks, each with its own tasks and reminders. ⌘1 / ⌘2 / ⌘3 switch. */
-export function WorkspaceSwitcher() {
+/** Office, Personal and Agents: separate tracks, each with its own tasks and reminders. Shows the ones that can be opened. */
+export function WorkspaceSwitcher({ onSwitch }: { onSwitch?: () => void }) {
   const active = useWorkspaceStore((s) => s.active);
+  const available = useWorkspaceStore((s) => s.available);
   const switching = useWorkspaceStore((s) => s.switching);
   const switchTo = useWorkspaceStore((s) => s.switchTo);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-      const index = Number(event.key) - 1;
-      const target = WORKSPACES[index];
-      if (!target) return;
-      event.preventDefault();
-      void switchTo(target.id);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [switchTo]);
-
   return (
-    <div role="radiogroup" aria-label="Workspace" className={cn(workspaceTray, 'grid-cols-3')}>
-      {WORKSPACES.map(({ id, label }, index) => {
+    <div role="radiogroup" aria-label="Workspace" className={workspaceTray} style={{ gridTemplateColumns: `repeat(${available.length}, minmax(0, 1fr))` }}>
+      {available.map(({ id, label }, index) => {
         const selected = id === active;
         const Icon = WORKSPACE_ICONS[id];
         return (
@@ -35,8 +22,11 @@ export function WorkspaceSwitcher() {
             role="radio"
             aria-checked={selected}
             disabled={switching}
-            title={`${label} (⌘${index + 1})`}
-            onClick={() => void switchTo(id)}
+            title={isHosted ? label : `${label} (⌘${index + 1})`}
+            onClick={() => {
+              void switchTo(id);
+              onSwitch?.();
+            }}
             className={cn(workspaceTile(selected), 'cursor-pointer disabled:cursor-default')}
           >
             <Icon size={14} strokeWidth={1.9} aria-hidden="true" />

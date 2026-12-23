@@ -36,8 +36,9 @@ export async function pickBackup(): Promise<BackupFile | null> {
 
 /** Step 2: keeps a safety copy of the current data, replaces it with the backup, reloads every screen. */
 export async function restoreBackup(file: BackupFile): Promise<string> {
-  const safety = await writeSafetyBackup(JSON.stringify(await currentBackup()));
+  // One workspace for the whole restore, even if another is opened meanwhile.
   const { backup } = await getRepositories();
+  const safety = await writeSafetyBackup(JSON.stringify(makeBackup(await backup.exportAll())));
   await backup.replaceAll(file.data);
   await Promise.all([
     useTaskStore.getState().refresh(),

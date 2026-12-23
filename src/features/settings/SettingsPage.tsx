@@ -2,6 +2,8 @@ import { Input } from '@/components/ui/field';
 import { PageHeader, PageShell } from '@/components/ui/page';
 import type { ThemeSetting } from '@/domain/types';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { isHosted } from '@/platform/runtime';
+import { AccessSettings } from './AccessSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { ClaudeRunSettings } from './ClaudeRunSettings';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -62,11 +64,13 @@ export function SettingsPage() {
 
       <WorkCalendarSettings />
 
-      {workspace === 'agents' ? <ClaudeRunSettings /> : null}
+      {workspace === 'agents' && !isHosted ? <ClaudeRunSettings /> : null}
 
       <ReminderTypesSettings />
 
       <DataSettings />
+
+      <AccessSettings />
     </PageShell>
   );
 }

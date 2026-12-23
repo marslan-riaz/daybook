@@ -52,8 +52,9 @@ export function LeaveDialog() {
     setProblems(found);
     if (found.length > 0) return;
     setSaving(true);
-    const ok = editing ? await updateLeave(editing.id, draft) : (await addLeave(draft)) !== null;
+    const ok = editing ? await updateLeave(editing, draft) : (await addLeave(draft)) !== null;
     setSaving(false);
+    if (useUiStore.getState().leaveDialog !== target) return;
     if (ok) close();
     else setProblems(['The leave could not be saved. Please try again.']);
   };

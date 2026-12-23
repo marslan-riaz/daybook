@@ -201,7 +201,7 @@ export function ReminderItem({
     <li
       id={`reminder-${reminder.id}`}
       className={cn(
-        'relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-b border-line py-3 pr-1 pl-1 transition-colors hover:bg-raised',
+        'relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 max-md:grid-cols-[4.75rem_minmax(0,1fr)] max-md:gap-x-2 gap-y-2 border-b border-line py-3 pr-1 pl-1 transition-colors hover:bg-raised',
         highlighted && 'bg-raised',
       )}
     >
@@ -209,8 +209,8 @@ export function ReminderItem({
       <span className="pl-2">
         <DueColumn r={reminder} tone={tone} today={today} />
       </span>
-      <div className="flex min-w-0 items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 items-start gap-3 max-md:flex-wrap max-md:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[calc(100%-3rem)]">
           <span
             title={reminder.title}
             className={cn('text-[15px] font-medium break-words', finished && 'text-muted line-through decoration-line-strong')}
@@ -234,7 +234,7 @@ export function ReminderItem({
         </div>
 
         {active ? (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 max-md:order-last max-md:w-full max-md:flex-wrap">
             <Button size="sm" variant="soft" onClick={() => void store.markSent(reminder)}>
               <Check size={13} aria-hidden="true" />
               {sentLabel}

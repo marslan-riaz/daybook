@@ -101,7 +101,11 @@ export function QuickImportPage() {
     const addedTasks = taskItems.length > 0 ? await addWeeklyTasks(taskItems, weekStart) : 0;
     if (addedTasks !== taskItems.length) {
       setBusy(false);
-      setProblem('The tasks could not be added. Nothing was imported.');
+      setProblem(
+        addedTasks === 0
+          ? 'The tasks could not be added. Nothing was imported.'
+          : `Only ${addedTasks} of ${taskItems.length} tasks were added, and no reminders. Press Preview again: lines already added are flagged as duplicates.`,
+      );
       return;
     }
     const firstDue = weekStart === thisWeek ? todayKey() : weekStart;
@@ -109,7 +113,9 @@ export function QuickImportPage() {
       reminderItems.length > 0 ? await addReminders(reminderItems.map((r) => followUpDraft(r.title, firstDue))) : 0;
     setBusy(false);
     if (addedReminders !== reminderItems.length) {
-      setProblem(`${addedTasks} tasks were added, but the reminders could not be saved.`);
+      setProblem(
+        `${addedTasks} tasks were added, but only ${addedReminders} of ${reminderItems.length} reminders. Press Preview again: lines already added are flagged as duplicates.`,
+      );
       return;
     }
     setResult(
@@ -201,8 +207,9 @@ export function QuickImportPage() {
             </div>
           ) : null}
 
-          <table className="w-full border-collapse border-t border-line-strong text-left">
-            <thead className="text-[13px] text-muted">
+          {/* On phones each row wraps instead of squeezing five columns. */}
+          <table className="w-full border-collapse border-t border-line-strong text-left max-md:block">
+            <thead className="text-[13px] text-muted max-md:sr-only">
               <tr className="border-b border-line">
                 <th className="w-10 py-2 pr-3 pl-1 font-normal">
                   <span className="sr-only">Add</span>
@@ -213,11 +220,11 @@ export function QuickImportPage() {
                 <th className="w-32 py-2 pr-1 font-normal">Priority</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block">
               {rows.map((row, index) => (
                 <tr
                   key={`${row.line}-${row.title}`}
-                  className={cn('border-b border-line transition-colors hover:bg-raised', !row.checked && 'text-muted')}
+                  className={cn('border-b border-line transition-colors hover:bg-raised max-md:flex max-md:flex-wrap max-md:items-center max-md:py-1.5', !row.checked && 'text-muted')}
                 >
                   <td className="py-2.5 pr-3 pl-1 align-top">
                     <input
@@ -228,7 +235,7 @@ export function QuickImportPage() {
                       className="mt-0.5 h-4 w-4 accent-signal"
                     />
                   </td>
-                  <td className="py-2.5 pr-3 align-top">
+                  <td className="py-2.5 pr-3 align-top max-md:flex-1 max-md:basis-[80%] max-md:py-1">
                     <div className="flex flex-col gap-0.5">
                       <span className={cn('text-[15px] font-medium', row.checked ? 'text-text' : 'text-muted')}>{row.title}</span>
                       {row.duplicate ? (
@@ -239,7 +246,7 @@ export function QuickImportPage() {
                       ) : null}
                     </div>
                   </td>
-                  <td className="py-2.5 pr-3 align-top text-[13px] whitespace-nowrap text-muted">
+                  <td className="py-2.5 pr-3 align-top text-[13px] whitespace-nowrap text-muted max-md:py-1 max-md:pl-7">
                     {row.kind === 'task' ? 'Task · Unscheduled' : 'Reminder · daily'}
                   </td>
                   <td className="py-2.5 pr-3 align-top font-mono text-[13px] tabular-nums">

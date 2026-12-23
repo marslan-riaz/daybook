@@ -8,8 +8,8 @@ import { formatDayMonth, formatDayShort, formatLongDate, formatMinutes, shiftDat
 import { cn } from '@/lib/utils';
 import { useTaskStore } from '@/stores/taskStore';
 import { useUiStore } from '@/stores/uiStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
-import { otherWorkspaces, workspaceInfo, type WorkspaceId } from '@/domain/workspaces';
+import { useOtherWorkspaces } from '@/stores/workspaceStore';
+import { workspaceInfo, type WorkspaceId } from '@/domain/workspaces';
 import { DayOffNote } from '@/components/DayOffNote';
 import { EndOfDayNote } from './EndOfDayNote';
 import { TaskDetailPanel } from './TaskDetailPanel';
@@ -36,7 +36,7 @@ function dayTitle(date: string, today: string): string {
 
 export function DailyPage() {
   const { selectedDate, tasks, overdue, selectedTaskId, loading, setDate, moveTask, moveManyToWorkspace } = useTaskStore();
-  const workspace = useWorkspaceStore((s) => s.active);
+  const targets = useOtherWorkspaces();
   // Tick several tasks with the circles, then move them to another space in one go.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState(false);
@@ -167,7 +167,7 @@ export function DailyPage() {
               {overdue.map((task) => (
                 <li
                   key={task.id}
-                  className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] items-center gap-4 border-b border-line py-2.5"
+                  className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] items-center gap-4 max-md:grid-cols-[4rem_minmax(0,1fr)_auto] max-md:gap-x-2.5 max-md:gap-y-2 border-b border-line py-2.5"
                 >
                   <span className="font-mono text-[13px] text-urg tabular-nums">
                     {task.taskDate ? formatDayMonth(task.taskDate) : ''}
@@ -179,7 +179,7 @@ export function DailyPage() {
                     ) : null}
                   </div>
                   <PriorityChip priority={task.priority} />
-                  <Button size="sm" variant="soft" onClick={() => void moveTask(task, today)}>
+                  <Button size="sm" variant="soft" className="max-md:col-start-2 max-md:justify-self-start" onClick={() => void moveTask(task, today)}>
                     Move to today
                   </Button>
                 </li>
@@ -222,10 +222,10 @@ export function DailyPage() {
               <span className="mr-auto text-[14px]">
                 <span className="font-semibold tabular-nums">{pickedVisible.length}</span> selected
               </span>
-              {otherWorkspaces(workspace).map((target) => (
-                <Button key={target} size="sm" variant="primary" disabled={moving} onClick={() => void moveTicked(target)}>
+              {targets.map(({ id, label }) => (
+                <Button key={id} size="sm" variant="primary" disabled={moving} onClick={() => void moveTicked(id)}>
                   <ArrowRightLeft size={13} aria-hidden="true" />
-                  Move to {workspaceInfo(target).label}
+                  Move to {label}
                 </Button>
               ))}
               {pickedVisible.length < visible.length ? (
@@ -251,7 +251,8 @@ export function DailyPage() {
                   task={task}
                   selected={task.id === selectedTaskId}
                   picked={picked.has(task.id)}
-                  onPick={togglePick}
+                  // Ticking exists to move tasks to another space, so not without one.
+                  onPick={targets.length > 0 ? togglePick : undefined}
                 />
               ))}
             </ul>

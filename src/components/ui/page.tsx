@@ -1,5 +1,4 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import { createContext, useContext, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -12,12 +11,17 @@ export function PageShell({ children, className }: { children: ReactNode; classN
   return <div className={cn('mx-auto flex w-full max-w-[1240px] flex-col gap-8', className)}>{children}</div>;
 }
 
+/**
+ * App-wide buttons at the end of every page header. The Mac app puts the light/dark switch here;
+ * the hosted web app has none. Passed in so this file never imports the local stores.
+ */
+export const HeaderTools = createContext<ReactNode>(null);
+
 export function PageHeader({
   eyebrow,
   title,
   actions,
   children,
-  themeToggle = true,
 }: {
   /** Small line above the title: a date, a range, a count. */
   eyebrow?: ReactNode;
@@ -26,9 +30,8 @@ export function PageHeader({
   actions?: ReactNode;
   /** Extra content under the title (navigation, a status). */
   children?: ReactNode;
-  /** The light/dark switch saves to local settings; the hosted preview turns it off. */
-  themeToggle?: boolean;
 }) {
+  const tools = useContext(HeaderTools);
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -40,10 +43,10 @@ export function PageHeader({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {actions}
-        {themeToggle ? (
+        {tools ? (
           <>
             <span aria-hidden="true" className={actions ? 'mx-1 h-5 w-px bg-line' : 'hidden'} />
-            <ThemeToggle />
+            {tools}
           </>
         ) : null}
       </div>
@@ -68,7 +71,7 @@ export function SectionHead({
   id?: string;
 }) {
   return (
-    <div className={cn('flex min-h-[30px] items-center justify-between gap-3', className)}>
+    <div className={cn('flex min-h-[30px] items-center justify-between gap-3 max-md:flex-wrap', className)}>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <Tag
           id={id}

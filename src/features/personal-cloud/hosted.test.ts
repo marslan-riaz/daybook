@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dayView, draftOf, type PilotTask } from './model';
 
@@ -64,6 +64,26 @@ describe('hosted preview never uses local storage', () => {
       expect(source, file).not.toMatch(/from '@\/(stores|data)\b|localStorage|sessionStorage/);
     }
   });
+
+  it('never loads desktop storage through a shared component either', () => {
+    const src = join(process.cwd(), 'src');
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(file, 'utf8');
+      for (const [, target] of source.matchAll(/(?:from|import)\s*\(?\s*'((?:@\/|\.)[^']+)'/g)) {
+        const base = target.startsWith('@/') ? join(src, target.slice(2)) : join(dirname(file), target);
+        const found = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find((path) => existsSync(path) && statSync(path).isFile());
+        expect(found, `${target} in ${file}`).toBeDefined();
+        if (/\.tsx?$/.test(found!)) visit(found!);
+      }
+    };
+    visit(join(src, 'personal-entry.tsx'));
+    const files = [...seen].map((file) => relative(src, file));
+    expect(files).toContain('components/layout/SidebarView.tsx');
+    expect(files.filter((file) => /^(stores|data|platform)\//.test(file))).toEqual([]);
+  });
 });
 
 describe('hosted preview without cloud config', () => {
@@ -83,5 +103,18 @@ describe('hosted preview without cloud config', () => {
     expect(html).toContain('Cloud setup is missing or invalid');
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain('Add task');
+  });
+});
+
+describe('hosted shell', () => {
+  it('shows only Personal, Daily Tasks and Sign out', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { HostedShell } = await import('./HostedShell');
+    const html = renderToStaticMarkup(createElement(HostedShell, { signOut: () => {}, children: 'page' }));
+    for (const text of ['Personal', 'Daily Tasks', 'Sign out', 'Menu']) expect(html).toContain(text);
+    for (const text of ['Office', 'Agents', 'All spaces', 'Search', 'Dashboard', 'Weekly', 'Reminders', 'Settings']) {
+      expect(html).not.toContain(text);
+    }
   });
 });

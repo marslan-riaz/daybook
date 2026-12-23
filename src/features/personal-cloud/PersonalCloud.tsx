@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { PageError, Sheet } from '@/components/ui/page';
 import { HostedDailyPage } from './HostedDailyPage';
+import { HostedShell } from './HostedShell';
 import { configurePilot, pilotRepository, type PilotRepository } from './repository';
 
 const client = configurePilot(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
@@ -24,25 +25,20 @@ function useSystemTheme() {
   }, []);
 }
 
-/** No sidebar: the hosted preview has only Personal's Daily Tasks. */
-function Shell({ children }: { children: ReactNode }) {
-  return (
-    <div className="h-full overflow-y-auto bg-bg text-text">
-      <main className="px-4 pt-5 pb-8 sm:px-8 sm:pt-7">{children}</main>
-    </div>
-  );
-}
-
-/** Narrow centred column for sign-in and status messages. */
+/** Sign-in and status screens: a narrow column, no sidebar until an account with access is open. */
 function Narrow({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-4 pt-[8vh]">
-      <div className="flex items-center gap-2 text-sm font-semibold">
-        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-signal" />
-        Nudge
-        <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs font-normal text-muted">Personal · private preview</span>
-      </div>
-      {children}
+    <div className="h-full overflow-y-auto bg-bg text-text">
+      <main className="px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-4 pt-[8vh]">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-signal" />
+            Nudge
+            <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs font-normal text-muted">Personal · Private workspace</span>
+          </div>
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
@@ -85,7 +81,7 @@ function Login({ supabase }: { supabase: SupabaseClient }) {
           <h1 id="sign-in-head" className="m-0 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">
             Sign in to Personal
           </h1>
-          <p className="m-0 text-muted">Use the account invited to this private preview.</p>
+          <p className="m-0 text-muted">Use the account invited to this private workspace.</p>
         </div>
         <Field label="Email">
           <Input name="email" type="email" autoComplete="username" required className="h-11" />
@@ -124,20 +120,26 @@ function AccessGate({ repo, signOut }: { repo: PilotRepository; signOut: () => v
     };
   }, [repo]);
 
-  const signOutButton = (
-    <Button variant="ghost" onClick={signOut}>
-      <LogOut size={15} aria-hidden="true" />
-      Sign out
-    </Button>
-  );
-
-  if (access === 'allowed') return <HostedDailyPage repo={repo} actions={signOutButton} />;
+  if (access === 'allowed') {
+    return (
+      <HostedShell signOut={signOut}>
+        <HostedDailyPage repo={repo} />
+      </HostedShell>
+    );
+  }
   return (
     <Narrow>
       {access === 'checking' ? <Status>Checking account access…</Status> : null}
       {access === 'denied' ? <PageError>This account isn’t invited to the preview.</PageError> : null}
       {access === 'error' ? <PageError>Couldn’t check your access. Refresh or sign out and try again.</PageError> : null}
-      {access !== 'checking' ? <div>{signOutButton}</div> : null}
+      {access !== 'checking' ? (
+        <div>
+          <Button variant="ghost" onClick={signOut}>
+            <LogOut size={15} aria-hidden="true" />
+            Sign out
+          </Button>
+        </div>
+      ) : null}
     </Narrow>
   );
 }
@@ -215,5 +217,5 @@ export default function PersonalCloud() {
     );
   }
 
-  return <Shell>{body}</Shell>;
+  return body;
 }

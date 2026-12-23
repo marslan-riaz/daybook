@@ -275,7 +275,7 @@ Migrations are SQL files in `src-tauri/migrations/`, registered in `migrations()
 
 ## Private Personal web preview
 
-The browser-only Personal preview is separate from the desktop app and browser-local mode. It supports signed-in Personal tasks: create, edit, complete and reopen, with a manual refresh and a 15-second refresh while the browser is visible. An edit based on an old revision is rejected instead of overwriting a newer change. It does not sync or import a Mac database, Office or Agents workspaces, reminders, recurring tasks, or attachments. The existing desktop app still uses its own local SQLite stores.
+The browser-only Personal preview is separate from the desktop app and browser-local mode. After sign-in it shows Personal's Daily Tasks with the desktop layout and task row (`HostedDailyPage`, `TaskRowView`): day navigation, Done/Progress, Overdue with Move to today, the All/Pending/Completed filter, a No date list, and the Add task and Task details dialogs. It supports create, edit, complete and reopen through the cloud adapter only; priority, hours, timer, repeats, images, end-of-day note, the sidebar and other spaces are hidden. Missing cloud settings show a setup error; in this mode `getRepositoriesFor` refuses to open local storage, so tasks never fall back to the browser. Changes appear on a manual refresh and every 15 seconds while the browser is visible. An edit based on an old revision is rejected instead of overwriting a newer change. It does not sync or import a Mac database, Office or Agents workspaces, reminders, recurring tasks, or attachments. The existing desktop app still uses its own local SQLite stores.
 
 ### Stage before sharing
 

@@ -1,4 +1,4 @@
-import { isTauri } from '@/platform/runtime';
+import { isHostedPersonal, isTauri } from '@/platform/runtime';
 import { isWorkspaceId, PRIMARY_WORKSPACE, type WorkspaceId } from '@/domain/workspaces';
 import type { Repositories } from './repositories/types';
 
@@ -52,6 +52,9 @@ export function setActiveWorkspace(id: WorkspaceId): void {
  * gets a localStorage-backed stand-in so the UI can be developed without the Tauri shell.
  */
 export function getRepositoriesFor(id: WorkspaceId): Promise<Repositories> {
+  // The hosted Personal preview reads and writes only through its cloud adapter. Refuse
+  // rather than quietly opening a localStorage stand-in that would look like real data.
+  if (isHostedPersonal) return Promise.reject(new Error('Local storage is disabled in the hosted Personal preview.'));
   let repos = pending.get(id);
   if (!repos) {
     repos = isTauri

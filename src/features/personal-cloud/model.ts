@@ -50,3 +50,29 @@ export function mapTask(row: {
     revision: row.revision,
   };
 }
+
+export type DayFilter = 'all' | 'pending' | 'completed';
+
+const byFilter = (filter: DayFilter) => (task: PilotTask) =>
+  filter === 'all' || (filter === 'completed') === task.completed;
+
+/**
+ * What the hosted Daily Tasks screen shows for one day: that day's tasks, the overdue block
+ * (only when looking at today) and tasks with no date, which would otherwise be on no day.
+ * The list arrives newest first and keeps that order.
+ */
+export function dayView(tasks: PilotTask[], date: string, today: string, filter: DayFilter) {
+  const day = tasks.filter((task) => task.dueOn === date);
+  const completed = day.filter((task) => task.completed).length;
+  return {
+    total: day.length,
+    completed,
+    percent: day.length === 0 ? 0 : Math.round((completed / day.length) * 100),
+    day: day.filter(byFilter(filter)),
+    overdue: date === today ? tasks.filter((task) => !task.completed && task.dueOn !== '' && task.dueOn < today) : [],
+    undated: tasks.filter((task) => task.dueOn === '').filter(byFilter(filter)),
+  };
+}
+
+/** The editable part of a task, for starting an edit from the server's copy. */
+export const draftOf = (task: PilotTask): Draft => ({ title: task.title, note: task.note, dueOn: task.dueOn });

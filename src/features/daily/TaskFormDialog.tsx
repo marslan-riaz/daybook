@@ -48,6 +48,8 @@ export function TaskFormDialog() {
     setSaving(true);
     const task = repeat && draft.taskDate ? await addRepeatingTask(draft, repeat, images) : await addTask(draft, images);
     setSaving(false);
+    // Closed meanwhile, or opened again for another task or space: leave that form alone.
+    if (useUiStore.getState().addTaskFor !== addTaskFor) return;
     if (!task) {
       setProblems(['The task could not be saved. Please try again.']);
       return;

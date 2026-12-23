@@ -1,17 +1,20 @@
 import { LogOut } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { PageError, Sheet } from '@/components/ui/page';
-import { HostedDailyPage } from './HostedDailyPage';
-import { HostedShell } from './HostedShell';
-import { configurePilot, pilotRepository, type PilotRepository } from './repository';
+import { connectHosted } from '@/data';
+import { configureCloud, listIdentities, readAccess, setAccess } from '@/data/hosted';
+import { createSupabaseRepositories, userPreferences } from '@/data/repositories/supabase';
+import { useAccountStore } from '@/stores/accountStore';
 
-const client = configurePilot(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
-const repository = client ? pilotRepository(client) : null;
+const client = configureCloud(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 
-/** Light or dark from the device. The hosted preview keeps no local settings. */
+// Not imported here: the app's stores read the open workspace when they load (see HostedApp).
+const HostedApp = lazy(() => import('./HostedApp'));
+
+/** Light or dark from the device, until the signed-in person's own theme is known. */
 function useSystemTheme() {
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -27,6 +30,7 @@ function useSystemTheme() {
 
 /** Sign-in and status screens: a narrow column, no sidebar until an account with access is open. */
 function Narrow({ children }: { children: ReactNode }) {
+  useSystemTheme();
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
       <main className="px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
@@ -34,7 +38,7 @@ function Narrow({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2 text-sm font-semibold">
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-signal" />
             Nudge
-            <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs font-normal text-muted">Personal · Private workspace</span>
+            <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs font-normal text-muted">Private workspace</span>
           </div>
           {children}
         </div>
@@ -79,7 +83,7 @@ function Login({ supabase }: { supabase: SupabaseClient }) {
       <form className="flex flex-col gap-4" onSubmit={signIn}>
         <div className="flex flex-col gap-1.5">
           <h1 id="sign-in-head" className="m-0 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">
-            Sign in to Personal
+            Sign in to Nudge
           </h1>
           <p className="m-0 text-muted">Use the account invited to this private workspace.</p>
         </div>
@@ -102,38 +106,72 @@ function Login({ supabase }: { supabase: SupabaseClient }) {
   );
 }
 
-/** Tasks only for an allowlisted account; the database enforces the same rule on every read and write. */
-function AccessGate({ repo, signOut }: { repo: PilotRepository; signOut: () => void }) {
-  const [access, setAccess] = useState<'checking' | 'allowed' | 'denied' | 'error'>('checking');
+type Access = 'checking' | 'open' | 'none' | 'error';
+
+/** Finds out which spaces the account may open, connects them, then loads the app. */
+function AccessGate({ supabase, user, signOut }: { supabase: SupabaseClient; user: User; signOut: () => void }) {
+  const [access, setAccessState] = useState<Access>('checking');
+  const [attempt, setAttempt] = useState(0);
+  const { id, email } = user;
+
   useEffect(() => {
     let current = true;
-    void repo
-      .allowed()
-      .then((allowed) => {
-        if (current) setAccess(allowed ? 'allowed' : 'denied');
-      })
-      .catch(() => {
-        if (current) setAccess('error');
+    (async () => {
+      const { isOwner, workspaces } = await readAccess(supabase);
+      if (!current) return;
+      if (workspaces.length === 0) return setAccessState('none');
+      const preferences = userPreferences(supabase, id);
+      const { activeWorkspace } = await preferences.getAll();
+      if (!current) return;
+      connectHosted(
+        { workspaces: workspaces.map((w) => w.id), open: (workspace) => createSupabaseRepositories(supabase, workspace), preferences },
+        activeWorkspace,
+      );
+      useAccountStore.setState({
+        account: {
+          email: email ?? '',
+          isOwner,
+          signOut,
+          listIdentities: () => listIdentities(supabase),
+          setAccess: (userId, workspace, granted) => setAccess(supabase, userId, workspace, granted),
+        },
       });
+      setAccessState('open');
+    })().catch(() => current && setAccessState('error'));
     return () => {
       current = false;
     };
-  }, [repo]);
+    // `signOut` is recreated on every render but always does the same.
+  }, [supabase, id, email, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (access === 'allowed') {
+  if (access === 'open') {
     return (
-      <HostedShell signOut={signOut}>
-        <HostedDailyPage repo={repo} />
-      </HostedShell>
+      <Suspense
+        fallback={
+          <Narrow>
+            <Status>Opening your spaces…</Status>
+          </Narrow>
+        }
+      >
+        <HostedApp client={supabase} />
+      </Suspense>
     );
   }
   return (
     <Narrow>
       {access === 'checking' ? <Status>Checking account access…</Status> : null}
-      {access === 'denied' ? <PageError>This account isn’t invited to the preview.</PageError> : null}
-      {access === 'error' ? <PageError>Couldn’t check your access. Refresh or sign out and try again.</PageError> : null}
+      {access === 'none' ? <PageError>This account has no spaces yet. Ask the owner to give you access, then check again.</PageError> : null}
+      {access === 'error' ? <PageError>Couldn’t check your access. Check your connection and try again.</PageError> : null}
       {access !== 'checking' ? (
-        <div>
+        <div className="flex gap-2">
+          <Button
+            onClick={() => {
+              setAccessState('checking');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Check again
+          </Button>
           <Button variant="ghost" onClick={signOut}>
             <LogOut size={15} aria-hidden="true" />
             Sign out
@@ -145,7 +183,8 @@ function AccessGate({ repo, signOut }: { repo: PilotRepository; signOut: () => v
 }
 
 /**
- * The hosted Personal preview: Supabase sign-in, then Personal's Daily Tasks from the cloud.
+ * The hosted web app: Supabase sign-in, then the same screens as on the Mac with the account's
+ * spaces from the cloud.
  * Missing or invalid cloud settings stop here with a setup error; nothing is read from or
  * written to this browser's storage as a stand-in.
  */
@@ -153,11 +192,17 @@ export default function PersonalCloud() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
-  useSystemTheme();
 
   useEffect(() => {
     if (!client) return;
-    const { data } = client.auth.onAuthStateChange((_event, value) => setSession(value));
+    let signedInAs: string | null = null;
+    const { data } = client.auth.onAuthStateChange((_event, value) => {
+      // Signed out or changed account, here or in another tab: start over, so nothing of the
+      // previous account stays in memory.
+      if (signedInAs && value?.user.id !== signedInAs) return window.location.reload();
+      signedInAs = value?.user.id ?? null;
+      setSession(value);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -168,7 +213,7 @@ export default function PersonalCloud() {
     try {
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) setSignOutError(true);
-      else setSession(null);
+      else window.location.reload();
     } catch {
       setSignOutError(true);
     } finally {
@@ -177,11 +222,11 @@ export default function PersonalCloud() {
   }
 
   let body: ReactNode;
-  if (!client || !repository) {
+  if (!client) {
     body = (
       <Narrow>
         <PageError>
-          Cloud setup is missing or invalid, so this preview can’t open. It needs the Supabase project URL and publishable key in the
+          Cloud setup is missing or invalid, so Nudge can’t open. It needs the Supabase project URL and publishable key in the
           web build. No tasks were loaded, and nothing was saved on this device.
         </PageError>
       </Narrow>
@@ -208,7 +253,7 @@ export default function PersonalCloud() {
       </Narrow>
     );
   } else if (session) {
-    body = <AccessGate key={session.user.id} repo={repository} signOut={() => void signOut()} />;
+    body = <AccessGate key={session.user.id} supabase={client} user={session.user} signOut={() => void signOut()} />;
   } else {
     body = (
       <Narrow>

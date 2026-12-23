@@ -1,7 +1,8 @@
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useDraggable,
   useDroppable,
@@ -84,6 +85,8 @@ function Chip({ item, large, onOpen, overlay }: { item: Item; large?: boolean; o
   const done = item.kind === 'task' ? item.task.status === 'completed' : item.reminder.status !== 'active';
   const title = item.kind === 'task' ? item.task.title : item.reminder.title;
   const time = item.kind === 'task' ? item.task.startTime : item.reminder.dueTime;
+  // A month cell on a phone is about 45px wide: only the mark fits, and the day opens the rest.
+  const phone = large || overlay ? '' : 'max-md:sr-only';
   return (
     <button
       ref={overlay ? undefined : setNodeRef}
@@ -95,6 +98,7 @@ function Chip({ item, large, onOpen, overlay }: { item: Item; large?: boolean; o
       className={cn(
         'flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 px-1.5 text-left transition-colors',
         large ? 'py-1.5 text-[13px]' : 'py-[3px] text-[12px]',
+        !large && !overlay && 'max-md:h-6 max-md:w-auto',
         item.kind === 'reminder' ? 'bg-soft text-atext hover:bg-raised' : 'bg-transparent text-text hover:bg-raised',
         isDragging && 'opacity-40',
         overlay && 'bg-panel shadow-sheet',
@@ -105,11 +109,11 @@ function Chip({ item, large, onOpen, overlay }: { item: Item; large?: boolean; o
       ) : (
         <Bell size={11} className="shrink-0" aria-label="Reminder" />
       )}
-      {time ? <span className="shrink-0 font-mono text-muted tabular-nums">{formatStartTime(time)}</span> : null}
-      <span className={cn('truncate', large && 'font-medium', done && 'font-normal text-muted line-through decoration-line-strong')}>
+      {time ? <span className={cn('shrink-0 font-mono text-muted tabular-nums', phone)}>{formatStartTime(time)}</span> : null}
+      <span className={cn('truncate', phone, large && 'font-medium', done && 'font-normal text-muted line-through decoration-line-strong')}>
         {title}
       </span>
-      {item.kind === 'task' && item.task.seriesId ? <Repeat size={10} className="shrink-0 text-muted" aria-label="Repeats" /> : null}
+      {item.kind === 'task' && item.task.seriesId ? <Repeat size={10} className={cn('shrink-0 text-muted', phone)} aria-label="Repeats" /> : null}
       {large && item.kind === 'task' && item.task.estimatedMinutes > 0 ? (
         <span className="ml-auto shrink-0 font-mono text-[12px] text-muted tabular-nums">{formatMinutes(item.task.estimatedMinutes)}</span>
       ) : null}
@@ -151,7 +155,7 @@ function DayCell({
       aria-current={today ? 'date' : undefined}
       className={cn(
         'flex min-w-0 flex-col border-r border-b border-line transition-colors',
-        view === 'month' ? 'min-h-[116px] gap-0.5 p-1.5' : 'min-h-[60vh] gap-1 p-2',
+        view === 'month' ? 'min-h-[116px] gap-0.5 p-1.5 max-md:min-h-[72px] max-md:p-0.5' : cn('gap-1 p-2 md:min-h-[60vh]', view === 'day' && 'min-h-[40vh]'),
         off === 'weekend' && inMonth && 'bg-side/60',
         off === 'leave' && 'bg-warn-bg/40',
         isOver && 'bg-soft',
@@ -184,7 +188,7 @@ function DayCell({
             type="button"
             title={`${LEAVE_KIND_LABEL[leave.kind]}${leave.note ? ` · ${leave.note}` : ''} · click to edit`}
             onClick={() => openLeaveDialog({ leave })}
-            className="min-w-0 cursor-pointer truncate rounded-[4px] border-0 bg-warn-bg px-1.5 text-[11px] font-medium text-warn"
+            className={cn('min-w-0 cursor-pointer truncate rounded-[4px] border-0 bg-warn-bg px-1.5 text-[11px] font-medium text-warn', view === 'month' && 'max-md:sr-only')}
           >
             {LEAVE_KIND_LABEL[leave.kind]}
           </button>
@@ -192,10 +196,10 @@ function DayCell({
           <span className="text-[11px] text-muted">Day off</span>
         ) : null}
         {minutes > 0 && view !== 'day' ? (
-          <span className="font-mono text-[11px] text-muted tabular-nums">{formatMinutes(minutes)}</span>
+          <span className={cn('font-mono text-[11px] text-muted tabular-nums', view === 'month' && 'max-md:hidden')}>{formatMinutes(minutes)}</span>
         ) : null}
       </div>
-      <div className={cn('flex min-w-0 flex-col gap-0.5', !inMonth && 'opacity-60')}>
+      <div className={cn('flex min-w-0 flex-col gap-0.5', view === 'month' && 'max-md:flex-row max-md:flex-wrap', !inMonth && 'opacity-60')}>
         {shown.map((item) => (
           <Chip key={itemId(item)} item={item} large={view !== 'month'} onOpen={() => onOpenItem(item)} />
         ))}
@@ -206,7 +210,7 @@ function DayCell({
           onClick={onOpenDay}
           className="cursor-pointer border-0 bg-transparent px-1.5 text-left font-mono text-[11px] text-muted tabular-nums hover:text-text"
         >
-          +{hidden} more
+          +{hidden} <span className={view === 'month' ? 'max-md:sr-only' : undefined}>more</span>
         </button>
       ) : null}
     </div>
@@ -257,7 +261,11 @@ export function CalendarPage() {
   const activeItem = activeId ? allItems.find((i) => itemId(i) === activeId) : undefined;
   const selectedTask = tasks?.find((t) => t.id === selectedTaskId) ?? null;
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // Hold, then drag: a plain swipe still scrolls.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+  );
 
   const onDragStart = ({ active }: DragStartEvent) => setActiveId(String(active.id));
 
@@ -352,7 +360,7 @@ export function CalendarPage() {
               <div className="border-t border-line-strong">
                 <div className="grid grid-cols-7 border-b border-line">
                   {days.slice(0, 7).map((d) => (
-                    <span key={d} className="px-2.5 py-2 text-[13px] text-muted">
+                    <span key={d} className="px-2.5 py-2 text-[13px] text-muted max-md:px-1 max-md:text-[12px]">
                       {format(fromDateKey(d), 'EEE')}
                     </span>
                   ))}
@@ -379,7 +387,7 @@ export function CalendarPage() {
               <div
                 className={cn(
                   'grid border-t border-line-strong [&>*:last-child]:border-r-0',
-                  view === 'week' ? 'grid-cols-7' : 'grid-cols-1',
+                  view === 'week' ? 'md:grid-cols-7' : 'grid-cols-1',
                 )}
               >
                 {days.map((d) => (

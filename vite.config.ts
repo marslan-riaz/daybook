@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { readPilotConfig } from './src/features/personal-cloud/config';
+import { readPilotConfig } from './src/platform/cloudConfig';
 
 // Port 1420 is what src-tauri/tauri.conf.json points the existing desktop window at.
 export default defineConfig(({ command, mode }) => {

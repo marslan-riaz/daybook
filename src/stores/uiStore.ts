@@ -32,6 +32,8 @@ interface UiState {
   focusReminderId: string | null;
   /** The Add/Edit leave dialog: a start date for a new leave, or the leave being edited. */
   leaveDialog: { date: DateKey } | { leave: Leave } | null;
+  searchOpen: boolean;
+  setSearchOpen: (open: boolean) => void;
   navigate: (route: Route) => void;
   /** `date: null` adds an unscheduled task to `weekStart` (defaults to this week). */
   openAddTask: (date: DateKey | null, weekStart?: DateKey) => void;
@@ -52,6 +54,8 @@ export const useUiStore = create<UiState>((set) => ({
   editingReminder: null,
   focusReminderId: null,
   leaveDialog: null,
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
   navigate: (route) => set({ route }),
   openAddTask: (date, weekStart) =>
     set({ addTaskFor: { date, weekStart: date ? weekStartOf(date) : (weekStart ?? weekStartOf(todayKey())) } }),

@@ -48,7 +48,7 @@ export function SettingRow({
         {title ? <span className="text-[15px] font-medium">{title}</span> : null}
         {description ? <span className="text-[13px] text-muted">{description}</span> : null}
       </div>
-      {children ? <div className="flex shrink-0 flex-wrap items-center gap-3">{children}</div> : null}
+      {children ? <div className="flex shrink-0 flex-wrap items-center gap-3 max-md:max-w-full max-md:shrink">{children}</div> : null}
     </li>
   );
 }

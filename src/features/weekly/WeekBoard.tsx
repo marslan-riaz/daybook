@@ -2,7 +2,8 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   closestCorners,
   useDroppable,
   useSensor,
@@ -148,7 +149,7 @@ function Column({
     <section
       aria-label={title}
       className={cn(
-        'relative flex w-[224px] shrink-0 flex-col gap-2 overflow-hidden rounded-[8px] bg-side p-2',
+        'relative flex w-full shrink-0 flex-col md:w-[224px] gap-2 overflow-hidden rounded-[8px] bg-side p-2',
         off && !isToday && 'bg-bg ring-1 ring-line ring-inset',
       )}
     >
@@ -240,7 +241,9 @@ export function WeekBoard({ weekStart, days, tasks, unscheduledFooter }: WeekBoa
   }, [fromData]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // Hold, then drag: a plain swipe still scrolls.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -315,7 +318,7 @@ export function WeekBoard({ weekStart, days, tasks, unscheduledFooter }: WeekBoa
         setBoard(fromData);
       }}
     >
-      <div className="flex items-start gap-2.5 overflow-x-auto pb-3">
+      <div className="flex items-start gap-2.5 pb-3 max-md:flex-col md:overflow-x-auto">
         <Column
           id={UNSCHEDULED}
           title="Unscheduled"

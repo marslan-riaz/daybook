@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { getRepositories } from '@/data';
+import { getActiveWorkspace, getRepositories } from '@/data';
+import { ChangedElsewhereError, mergeEdits } from '@/domain/merge';
 import { markSentPatch, normalizeReminderDraft, validateReminderDraft, validateTypeName } from '@/domain/reminders';
 import type { CustomReminderType, DateKey, LocalDateTime, Reminder, ReminderDraft, ReminderPatch } from '@/domain/types';
 
@@ -23,7 +24,7 @@ interface ReminderState {
   gotReply: (reminder: Reminder) => Promise<void>;
   removeReminder: (id: string) => Promise<void>;
   /** Saves the edit dialog's fields; the snooze is cleared because the timing may have changed. */
-  editReminder: (id: string, draft: ReminderDraft) => Promise<boolean>;
+  editReminder: (original: Reminder, draft: ReminderDraft) => Promise<boolean>;
   snooze: (reminder: Reminder, until: LocalDateTime) => Promise<void>;
   /** Moves the next due date (and optionally time); clears any snooze. */
   reschedule: (reminder: Reminder, date: DateKey, time: string | null) => Promise<boolean>;
@@ -38,9 +39,21 @@ interface ReminderState {
   removeType: (id: string) => Promise<void>;
 }
 
+const reminderDraftOf = (r: Reminder): ReminderDraft => ({
+  title: r.title,
+  type: r.type,
+  notes: r.notes,
+  nextDueDate: r.nextDueDate,
+  dueTime: r.dueTime,
+  repeatKind: r.repeatKind,
+  repeatInterval: r.repeatInterval,
+  untilReplied: r.untilReplied,
+});
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export const useReminderStore = create<ReminderState>((set, get) => {
+  let latestLoad = 0;
   const mutate = async <T>(work: () => Promise<T>): Promise<T | null> => {
     try {
       const result = await work();
@@ -48,6 +61,7 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       set((s) => ({ version: s.version + 1, error: null }));
       return result;
     } catch (error) {
+      if (error instanceof ChangedElsewhereError) await get().load();
       set({ error: message(error) });
       return null;
     }
@@ -73,12 +87,16 @@ export const useReminderStore = create<ReminderState>((set, get) => {
     version: 0,
 
     async load() {
+      const request = ++latestLoad;
+      const workspace = getActiveWorkspace();
+      // Drop an answer that arrives after a newer load or a workspace switch.
+      const current = () => request === latestLoad && getActiveWorkspace() === workspace;
       try {
         const { reminders, reminderTypes } = await getRepositories();
         const [list, types] = await Promise.all([reminders.list(), reminderTypes.list()]);
-        set({ reminders: list, types, loaded: true });
+        if (current()) set({ reminders: list, types, loaded: true });
       } catch (error) {
-        set({ error: message(error) });
+        if (current()) set({ error: message(error) });
       }
     },
 
@@ -93,12 +111,22 @@ export const useReminderStore = create<ReminderState>((set, get) => {
     async addReminders(drafts) {
       const clean = prepare(drafts);
       if (!clean) return 0;
-      const added = await mutate(async () => {
+      let added = 0;
+      const done = await mutate(async () => {
         const { reminders } = await getRepositories();
-        for (const draft of clean) await reminders.create(draft);
-        return clean.length;
+        for (const draft of clean) {
+          await reminders.create(draft);
+          added += 1;
+        }
+        return true;
       });
-      return added ?? 0;
+      // Stopped part-way: show what did get in, so it is not imported twice.
+      if (!done && added > 0) {
+        const problem = get().error;
+        await get().load();
+        set((s) => ({ version: s.version + 1, error: `${added} of ${clean.length} reminders were added. ${problem}` }));
+      }
+      return added;
     },
 
     async updateReminder(id, patch) {
@@ -114,10 +142,17 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       await get().updateReminder(reminder.id, { status: 'replied', snoozedUntil: null });
     },
 
-    async editReminder(id, draft) {
+    async editReminder(original, draft) {
       const clean = prepare([draft]);
       if (!clean) return false;
-      return get().updateReminder(id, { ...clean[0], snoozedUntil: null });
+      // The dialog may have been open while another device changed the reminder: keep those changes.
+      const current = get().reminders.find((r) => r.id === original.id) ?? original;
+      const { merged, conflicts } = mergeEdits(reminderDraftOf(original), clean[0], reminderDraftOf(current));
+      if (conflicts.length > 0) {
+        set({ error: 'This reminder changed on another device. Close it and open it again to see the latest version.' });
+        return false;
+      }
+      return get().updateReminder(original.id, { ...merged, snoozedUntil: null });
     },
 
     async snooze(reminder, until) {
@@ -164,9 +199,10 @@ export const useReminderStore = create<ReminderState>((set, get) => {
     },
 
     async removeType(id) {
+      const affected = get().reminders.filter((r) => r.type === id);
       await mutate(async () => {
         const repos = await getRepositories();
-        for (const reminder of get().reminders.filter((r) => r.type === id)) {
+        for (const reminder of affected) {
           await repos.reminders.update(reminder.id, { type: 'other' });
         }
         await repos.reminderTypes.remove(id);

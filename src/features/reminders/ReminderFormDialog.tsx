@@ -67,8 +67,11 @@ export function ReminderFormDialog() {
     setProblems(found);
     if (found.length > 0) return;
     setSaving(true);
-    const saved = editing ? await editReminder(editing.id, draft) : await addReminder(draft);
+    const saved = editing ? await editReminder(editing, draft) : await addReminder(draft);
     setSaving(false);
+    // Closed meanwhile, or opened again for something else: leave that form alone.
+    const ui = useUiStore.getState();
+    if (ui.addReminderFor !== addReminderFor || ui.editingReminder !== editing) return;
     if (!saved) {
       setProblems(['The reminder could not be saved. Please try again.']);
       return;

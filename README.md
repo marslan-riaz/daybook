@@ -76,6 +76,8 @@ Optional: copy `.env.example` to `.env.development` to change the app name shown
 | `npm run dev` | Frontend only, in the browser |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Unit tests (Vitest) |
+| `npm run test:cloud` | Hosted storage and access rules against a throwaway local Postgres and PostgREST |
+| `npm run test:hosted` | The hosted build in Chrome with synthetic accounts, desktop and phone widths |
 | `npm run build` | Type-check and build the frontend into `dist/` |
 | `npm run tauri build` | Production macOS build |
 
@@ -273,19 +275,24 @@ Migrations are SQL files in `src-tauri/migrations/`, registered in `migrations()
 - Image attachments are not included in JSON backups.
 - Backup, restore, CSV export and search cover the workspace that is open.
 
-## Private Personal web preview
+## Hosted web app
 
-The browser-only Personal preview is separate from the desktop app and browser-local mode. After sign-in it shows Personal's Daily Tasks in the Mac app's layout (`HostedShell` and `HostedDailyPage`, built from the shared `AppShell`, `SidebarView` and `TaskRowView`; on phones the sidebar is a drawer behind a Menu button): day navigation, Done/Progress, Overdue with Move to today, the All/Pending/Completed filter, a No date list, and the Add task and Task details dialogs. It supports create, edit, complete and reopen through the cloud adapter only; priority, hours, timer, repeats, images, end-of-day note, search, and every other page and space are hidden. Missing cloud settings show a setup error; in this mode `getRepositoriesFor` refuses to open local storage, so tasks never fall back to the browser. Changes appear on a manual refresh and every 15 seconds while the browser is visible. An edit based on an old revision is rejected instead of overwriting a newer change. It does not sync or import a Mac database, Office or Agents workspaces, reminders, recurring tasks, or attachments. The existing desktop app still uses its own local SQLite stores.
+The hosted build (`npm run web:build`) is the same app as on the Mac (`App.tsx`, screens, stores, domain rules) with Supabase as its storage (`src/data/repositories/supabase.ts`). The Mac app keeps its own local SQLite files; nothing syncs or imports between the two. What is verified, blocked or not yet built is listed in [docs/WEB_PARITY.md](docs/WEB_PARITY.md).
+
+- **Access:** Postgres decides which spaces (Office, Personal, Agents) an account can read and write. The owner has all of them and grants or revokes any number per account in Settings → People and access.
+- **Storage:** tasks are never kept in the browser. Before sign-in, or without a grant, `getRepositoriesFor` refuses to open anything.
+- **Several devices:** changes arrive every 15 seconds and when the page gets focus. Edits to different fields are merged; a clash on the same field asks before replacing anything.
+- **Tests:** the first `test:cloud` or `test:hosted` run downloads pinned Postgres, PostgREST and Playwright builds into `node_modules/.cache`. `test:hosted` needs Google Chrome.
 
 ### Stage before sharing
 
-1. Use a **dedicated staging Supabase project**, with signup and anonymous sign-in disabled in Authentication settings. Apply only `supabase/migrations/20261223070100_personal_cloud_pilot.sql`. This is not a migration for any existing Nudge database.
-2. Create test accounts through the Supabase dashboard, not through the web app. In the SQL editor, add the intended user's Auth UUID to the app allowlist:
+1. Use a **dedicated staging Supabase project**, with signup and anonymous sign-in disabled in Authentication settings. Apply the files in `supabase/migrations/` in order. They only add tables; the earlier pilot's tasks are not carried over. This is not a migration for any existing Nudge database. Keep the API's "Max rows" at 1000 or more.
+2. Create test accounts through the Supabase dashboard, not through the web app. In the SQL editor, name the owner once:
    ```sql
-   insert into nudge_private.pilot_members (user_id)
-   values ('<the invited Auth user UUID>');
+   insert into nudge_private.app_owner (user_id)
+   values ('<the owner’s Auth user UUID>');
    ```
-   Add or revoke access using the UUID in the Auth dashboard. Do not use a service-role credential or put passwords in the repository, deployment variables, or logs.
+   Other accounts start with no spaces; the owner grants them in the app. Do not use a service-role credential or put passwords in the repository, deployment variables, or logs.
 3. Configure **only the staging web build** with `VITE_SUPABASE_URL=https://<project-ref>.supabase.co`, and `VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…`. Leave these out of the existing desktop and normal browser-local builds. These two values are public client settings; authorisation is enforced in Postgres. Configure the Supabase Auth Site URL to the intended preview origin and keep allowed redirect URLs narrow.
 4. In a separately identified Nudge Vercel project, use a **standard Vite project** (root `.`, build `npm run web:build`, output `dist`), not Vercel Services. If the import wizard proposes a Rust service named `src-tauri`, remove that service or exit Services mode. It is only the desktop wrapper and there is no Rust web entry point. `.vercelignore` excludes it from documented CLI source uploads, but is not a guarantee about Git import discovery. Verify the temporary preview before assigning a domain or importing data.
 
@@ -294,6 +301,6 @@ If import still tries to create Services, run `npm run web:prebuild` with the de
 ### Acceptance and rollback
 
 - Run `npm run typecheck`, `npm test` and `npm run build`. After startup in a disposable local Supabase database, `supabase test db` can run the pgTAP checks under `supabase/tests`; don't point that command at a production app.
-- With synthetic tasks, check a signed-out browser cannot see tasks, and a second invited account cannot read or edit the first user's tasks. Also verify a third non-allowlisted account cannot enter the preview at all.
+- With synthetic tasks, check a signed-out browser cannot see tasks, and that two accounts with different spaces see only their own, and that an account without spaces cannot enter at all.
 - Sign in as the same test account in two independent browser profiles. Add a task in the phone viewport, open the second profile and complete it, then confirm both show it as completed after Refresh. Start editing from the older view on the first profile while the other device changes it: the old draft must not overwrite the newer version. Disable the network during a create and retry the same draft when connected; the request key prevents a duplicate for that draft while the screen is open.
-- This staging flow has no offline edits, background mobile notifications, or automatic data import. To stop access, remove the preview or revoke pilot membership in the staging database. Existing Mac data and the portfolio site remain independent.
+- This staging flow has no offline edits, background mobile notifications, or automatic data import. To stop access, take the account's spaces away in Settings, or remove the preview. Existing Mac data and the portfolio site remain independent.

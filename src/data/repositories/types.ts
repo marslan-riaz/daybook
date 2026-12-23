@@ -77,7 +77,12 @@ export interface TaskRepository {
   discardGenerated(id: string): Promise<boolean>;
   /** Live occurrences of a series whose occurrence date is on or after `fromDate`. */
   listSeriesOccurrences(seriesId: string, fromDate: DateKey): Promise<Task[]>;
-  update(id: string, patch: TaskPatch): Promise<Task>;
+  /**
+   * `basedOn` is the task as the user saw it when editing. Storage shared between devices uses
+   * it to keep another device's change to other fields and refuse a clash on the same one
+   * (`ChangedElsewhereError`); storage with one user on one device ignores it.
+   */
+  update(id: string, patch: TaskPatch, basedOn?: Task): Promise<Task>;
   /** Soft delete. */
   remove(id: string): Promise<void>;
 }

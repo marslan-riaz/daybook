@@ -4,10 +4,11 @@ import { dueReminders, sortByDue, toLocalDateTime } from '@/domain/reminders';
 import { dayStats, sortTasks, type DayStats } from '@/domain/tasks';
 import { shiftDateKey, todayKey, weekKeys } from '@/domain/time';
 import type { CustomReminderType, DateKey, Reminder, Task } from '@/domain/types';
-import { WORKSPACES, type WorkspaceId } from '@/domain/workspaces';
+import type { WorkspaceId } from '@/domain/workspaces';
 import { listOverdue } from '@/stores/occurrences';
 import { useReminderStore } from '@/stores/reminderStore';
 import { useTaskStore } from '@/stores/taskStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 export interface SpaceSummary {
   id: WorkspaceId;
@@ -36,6 +37,7 @@ export interface OverviewData {
 export function useOverviewData(): { data: OverviewData | null; error: string | null } {
   const taskVersion = useTaskStore((s) => s.version);
   const reminderVersion = useReminderStore((s) => s.version);
+  const available = useWorkspaceStore((s) => s.available);
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +49,7 @@ export function useOverviewData(): { data: OverviewData | null; error: string | 
       const yesterdayKey = shiftDateKey(today, -1);
       const nowLocal = toLocalDateTime(new Date());
       const spaces = await Promise.all(
-        WORKSPACES.map(async ({ id, label }): Promise<SpaceSummary> => {
+        available.map(async ({ id, label }): Promise<SpaceSummary> => {
           const repos = await getRepositoriesFor(id);
           const [weekTasks, overdue, reminders, reminderTypes, runningTimers, yesterdayTasks, yesterdayNote] = await Promise.all([
             repos.tasks.listInRange(days[0], days[6]),
@@ -88,7 +90,7 @@ export function useOverviewData(): { data: OverviewData | null; error: string | 
     return () => {
       cancelled = true;
     };
-  }, [taskVersion, reminderVersion]);
+  }, [taskVersion, reminderVersion, available]);
 
   return { data, error };
 }

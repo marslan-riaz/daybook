@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useMemo } from 'react';
 import { getActiveWorkspace, getRepositories, getRepositoriesFor } from '@/data';
 import type { WorkspaceId } from '@/domain/workspaces';
+import { ChangedElsewhereError, mergeEdits } from '@/domain/merge';
 import { validateLeaveDraft, type Leave, type LeaveDraft, type WorkCalendar } from '@/domain/workCalendar';
 import { useSettingsStore } from './settingsStore';
 
@@ -14,7 +15,7 @@ interface LeaveState {
   load: () => Promise<void>;
   clearError: () => void;
   addLeave: (draft: LeaveDraft) => Promise<Leave | null>;
-  updateLeave: (id: string, draft: LeaveDraft) => Promise<boolean>;
+  updateLeave: (original: Leave, draft: LeaveDraft) => Promise<boolean>;
   removeLeave: (id: string) => Promise<void>;
 }
 
@@ -29,6 +30,7 @@ export const useLeaveStore = create<LeaveState>((set, get) => {
       set({ error: null });
       return result;
     } catch (error) {
+      if (error instanceof ChangedElsewhereError) await get().load();
       set({ error: message(error) });
       return null;
     }
@@ -47,12 +49,14 @@ export const useLeaveStore = create<LeaveState>((set, get) => {
     error: null,
 
     async load() {
+      const id = getActiveWorkspace();
       try {
-        const id = getActiveWorkspace();
         const { leaves } = await getRepositoriesFor(id);
-        set({ leaves: await leaves.list(), loaded: true, workspace: id });
+        const list = await leaves.list();
+        // Ignore the answer if the workspace changed while this was loading.
+        if (getActiveWorkspace() === id) set({ leaves: list, loaded: true, workspace: id });
       } catch (error) {
-        set({ error: message(error) });
+        if (getActiveWorkspace() === id) set({ error: message(error) });
       }
     },
 
@@ -63,9 +67,16 @@ export const useLeaveStore = create<LeaveState>((set, get) => {
       return mutate(async () => (await getRepositories()).leaves.create(clean(draft)));
     },
 
-    async updateLeave(id, draft) {
+    async updateLeave(original, draft) {
       if (!check(draft)) return false;
-      return (await mutate(async () => (await getRepositories()).leaves.update(id, clean(draft)))) !== null;
+      const fields = ({ startDate, endDate, kind, note }: LeaveDraft): LeaveDraft => ({ startDate, endDate, kind, note });
+      const current = get().leaves.find((l) => l.id === original.id) ?? original;
+      const { merged, conflicts } = mergeEdits(fields(original), fields(clean(draft)), fields(current));
+      if (conflicts.length > 0) {
+        set({ error: 'This leave changed on another device. Close it and open it again to see the latest version.' });
+        return false;
+      }
+      return (await mutate(async () => (await getRepositories()).leaves.update(original.id, merged))) !== null;
     },
 
     async removeLeave(id) {

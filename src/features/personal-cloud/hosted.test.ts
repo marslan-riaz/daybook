@@ -1,97 +1,79 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dayView, draftOf, type PilotTask } from './model';
 
-const task = (id: string, dueOn: string, completed = false): PilotTask =>
-  ({ id, title: `Fake ${id}`, note: '', dueOn, completed, revision: 1 });
+const src = join(process.cwd(), 'src');
 
-describe('hosted Daily Tasks view', () => {
-  const tasks = [
-    task('a', '2026-12-23'),
-    task('b', '2026-12-23', true),
-    task('c', '2026-12-20'),
-    task('d', '2026-12-19', true),
-    task('e', ''),
-    task('f', '2026-12-24'),
-  ];
+/** Files reachable from `entry` through static imports only. */
+function staticImports(entry: string): string[] {
+  const seen = new Set<string>();
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (!/\.tsx?$/.test(file)) return;
+    for (const [, target] of readFileSync(file, 'utf8').matchAll(/^(?:import|export) (?!type )[^;]*?'((?:@\/|\.)[^']+)'/gms)) {
+      const base = target.startsWith('@/') ? join(src, target.slice(2)) : join(dirname(file), target);
+      const found = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find((path) => existsSync(path) && statSync(path).isFile());
+      expect(found, `${target} in ${file}`).toBeDefined();
+      visit(found!);
+    }
+  };
+  visit(join(src, entry));
+  return [...seen].map((file) => relative(src, file));
+}
 
-  it('shows the day, counts and overdue only on today', () => {
-    const today = dayView(tasks, '2026-12-23', '2026-12-23', 'all');
-    expect(today.day.map((t) => t.id)).toEqual(['a', 'b']);
-    expect([today.completed, today.total, today.percent]).toEqual([1, 2, 50]);
-    expect(today.overdue.map((t) => t.id)).toEqual(['c']);
-    expect(today.undated.map((t) => t.id)).toEqual(['e']);
-    expect(dayView(tasks, '2026-12-24', '2026-12-23', 'all').overdue).toEqual([]);
-  });
-
-  it('filters the day and undated lists but keeps the day totals', () => {
-    const pending = dayView(tasks, '2026-12-23', '2026-12-23', 'pending');
-    expect(pending.day.map((t) => t.id)).toEqual(['a']);
-    expect(pending.total).toBe(2);
-    expect(dayView(tasks, '2026-12-23', '2026-12-23', 'completed').undated).toEqual([]);
-  });
-
-  it('starts an edit from the server copy without the revision', () => {
-    expect(draftOf({ ...task('a', '2026-12-23'), note: 'n', revision: 7 })).toEqual({ title: 'Fake a', note: 'n', dueOn: '2026-12-23' });
-  });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
-describe('hosted preview never uses local storage', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
-  it('refuses to open local repositories in the Personal web mode', async () => {
+describe('hosted storage', () => {
+  it('refuses to open anything before sign-in, instead of falling back to the browser', async () => {
     vi.stubEnv('VITE_NUDGE_WEB_MODE', 'personal');
     vi.resetModules();
-    const { getRepositoriesFor } = await import('@/data');
-    await expect(getRepositoriesFor('personal')).rejects.toThrow('hosted Personal preview');
+    const { getRepositoriesFor, availableWorkspaces } = await import('@/data');
+    await expect(getRepositoriesFor('personal')).rejects.toThrow('Sign in');
+    expect(availableWorkspaces()).toEqual([]);
+  });
+
+  it('opens only the granted spaces, starting with the last one used', async () => {
+    vi.stubEnv('VITE_NUDGE_WEB_MODE', 'personal');
+    vi.resetModules();
+    const data = await import('@/data');
+    const preferences = { getAll: async () => ({}), set: async () => {} };
+    const open = vi.fn((id: string) => ({ id }) as never);
+    data.connectHosted({ workspaces: ['personal', 'agents'], open, preferences }, 'agents');
+    expect(data.getActiveWorkspace()).toBe('agents');
+    expect(data.availableWorkspaces().map((w) => w.id)).toEqual(['personal', 'agents']);
+    await expect(data.getRepositoriesFor('office')).rejects.toThrow('do not have access');
+    expect(open).not.toHaveBeenCalled();
+    data.connectHosted({ workspaces: ['personal'], open, preferences }, 'office');
+    expect(data.getActiveWorkspace()).toBe('personal');
   });
 
   it('keeps the normal browser build unchanged', async () => {
     vi.stubEnv('VITE_NUDGE_WEB_MODE', '');
     vi.resetModules();
-    const { isHostedPersonal } = await import('@/platform/runtime');
-    expect(isHostedPersonal).toBe(false);
+    const { isHosted } = await import('@/platform/runtime');
+    const { availableWorkspaces } = await import('@/data');
+    expect(isHosted).toBe(false);
+    expect(availableWorkspaces().map((w) => w.id)).toEqual(['office', 'personal', 'agents']);
   });
 
-  it('hosted screens import no local stores or storage', () => {
-    const dir = join(process.cwd(), 'src/features/personal-cloud');
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.tsx') || (f.endsWith('.ts') && !f.endsWith('.test.ts')))) {
-      const source = readFileSync(join(dir, file), 'utf8');
-      expect(source, file).not.toMatch(/from '@\/(stores|data)\b|localStorage|sessionStorage/);
-    }
+  it('loads the app and its stores only after the storage is connected', () => {
+    const files = staticImports('personal-entry.tsx');
+    expect(files).toContain('data/repositories/supabase.ts');
+    expect(files).not.toContain('App.tsx');
+    expect(files.filter((file) => file.startsWith('stores/'))).toEqual(['stores/accountStore.ts']);
+    expect(files.filter((file) => /repositories\/(local|sqlite)/.test(file))).toEqual([]);
   });
 
-  it('never loads desktop storage through a shared component either', () => {
-    const src = join(process.cwd(), 'src');
-    const seen = new Set<string>();
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      const source = readFileSync(file, 'utf8');
-      for (const [, target] of source.matchAll(/(?:from|import)\s*\(?\s*'((?:@\/|\.)[^']+)'/g)) {
-        const base = target.startsWith('@/') ? join(src, target.slice(2)) : join(dirname(file), target);
-        const found = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find((path) => existsSync(path) && statSync(path).isFile());
-        expect(found, `${target} in ${file}`).toBeDefined();
-        if (/\.tsx?$/.test(found!)) visit(found!);
-      }
-    };
-    visit(join(src, 'personal-entry.tsx'));
-    const files = [...seen].map((file) => relative(src, file));
-    expect(files).toContain('components/layout/SidebarView.tsx');
-    expect(files.filter((file) => /^(stores|data|platform)\//.test(file))).toEqual([]);
+  it('keeps Supabase out of the Mac app', () => {
+    expect(staticImports('App.tsx').filter((file) => /supabase|data\/hosted/.test(file))).toEqual([]);
   });
 });
 
-describe('hosted preview without cloud config', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
+describe('hosted app without cloud config', () => {
   it('shows the setup error, not a login form or tasks', async () => {
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
@@ -103,18 +85,5 @@ describe('hosted preview without cloud config', () => {
     expect(html).toContain('Cloud setup is missing or invalid');
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain('Add task');
-  });
-});
-
-describe('hosted shell', () => {
-  it('shows only Personal, Daily Tasks and Sign out', async () => {
-    const { createElement } = await import('react');
-    const { renderToStaticMarkup } = await import('react-dom/server');
-    const { HostedShell } = await import('./HostedShell');
-    const html = renderToStaticMarkup(createElement(HostedShell, { signOut: () => {}, children: 'page' }));
-    for (const text of ['Personal', 'Daily Tasks', 'Sign out', 'Menu']) expect(html).toContain(text);
-    for (const text of ['Office', 'Agents', 'All spaces', 'Search', 'Dashboard', 'Weekly', 'Reminders', 'Settings']) {
-      expect(html).not.toContain(text);
-    }
   });
 });

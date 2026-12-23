@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { getActiveWorkspace, getRepositoriesFor, setActiveWorkspace } from '@/data';
+import { availableWorkspaces, getActiveWorkspace, getRepositoriesFor, setActiveWorkspace, setHostedWorkspaces } from '@/data';
 import { todayKey } from '@/domain/time';
-import { otherWorkspaces, type WorkspaceId } from '@/domain/workspaces';
+import type { WorkspaceId, WorkspaceInfo } from '@/domain/workspaces';
 import { useLeaveStore } from './leaveStore';
 import { useReminderStore } from './reminderStore';
 import { useSettingsStore } from './settingsStore';
@@ -10,14 +10,19 @@ import { useUiStore } from './uiStore';
 
 interface WorkspaceState {
   active: WorkspaceId;
+  /** The workspaces that can be opened: all on the Mac, the granted ones in the hosted app. */
+  available: readonly WorkspaceInfo[];
   /** True while a switch reloads the stores. */
   switching: boolean;
   /** Shows another workspace: every store reloads from its data. */
   switchTo: (id: WorkspaceId) => Promise<void>;
+  /** Hosted app: the owner granted or revoked a space. Leaves a space that is no longer open to this account. */
+  setAvailable: (ids: WorkspaceId[]) => Promise<void>;
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   active: getActiveWorkspace(),
+  available: availableWorkspaces(),
   switching: false,
 
   async switchTo(id) {
@@ -39,6 +44,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set({ active: id, switching: false });
     }
   },
+
+  async setAvailable(ids) {
+    setHostedWorkspaces(ids);
+    set({ available: availableWorkspaces() });
+    if (!ids.includes(get().active) && ids[0]) await get().switchTo(ids[0]);
+    else useTaskStore.setState((s) => ({ version: s.version + 1 }));
+  },
 }));
 
 /**
@@ -50,7 +62,7 @@ export async function revealReminder(reminderId: string): Promise<void> {
   const here = useReminderStore.getState().reminders.some((r) => r.id === reminderId);
   if (!here) {
     try {
-      for (const other of otherWorkspaces(active)) {
+      for (const { id: other } of useWorkspaceStore.getState().available.filter((w) => w.id !== active)) {
         const theirs = await (await getRepositoriesFor(other)).reminders.list();
         if (theirs.some((r) => r.id === reminderId)) {
           await useWorkspaceStore.getState().switchTo(other);
@@ -63,4 +75,10 @@ export async function revealReminder(reminderId: string): Promise<void> {
   }
   useUiStore.getState().focusReminder(reminderId);
   useUiStore.getState().navigate('reminders');
+}
+
+/** The other workspaces a task can be moved to. */
+export function useOtherWorkspaces(): WorkspaceInfo[] {
+  const { active, available } = useWorkspaceStore();
+  return available.filter((w) => w.id !== active);
 }

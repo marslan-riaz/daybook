@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:cloud": "node scripts/cloud-test/setup.mjs && vitest run --config vitest.cloud.config.ts",
+    "test:hosted": "node scripts/cloud-test/setup.mjs && node scripts/cloud-test/browser.mjs",
     "tauri": "tauri",
     "web:build": "tsc --noEmit && vite build --mode personal-cloud",
     "web:prebuild": "node scripts/build-vercel-prebuilt.mjs"

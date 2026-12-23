@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { getActiveWorkspace, getRepositories, getRepositoriesFor } from '@/data';
+import { getActiveWorkspace, getRepositories, getRepositoriesFor, type Repositories } from '@/data';
+import { ChangedElsewhereError } from '@/domain/merge';
 import type { WorkspaceId } from '@/domain/workspaces';
 import { moveTaskBetween } from './workspaceMove';
 import { runDryRun, type DryRunResult } from './dryRun';
@@ -51,7 +52,8 @@ interface TaskState {
   clearError: () => void;
 
   addTask: (draft: TaskDraft, images?: PickedImage[]) => Promise<Task | null>;
-  updateTask: (id: string, patch: TaskPatch) => Promise<boolean>;
+  /** `basedOn`: the task as shown when the user edited it (see `TaskRepository.update`). */
+  updateTask: (id: string, patch: TaskPatch, basedOn?: Task) => Promise<boolean>;
   toggleComplete: (task: Task) => Promise<void>;
   removeTask: (id: string) => Promise<void>;
   duplicateTask: (task: Task) => Promise<void>;
@@ -112,7 +114,26 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Minutes to add when a timer stops: at least 1 so a short session is not lost. */
 const timerMinutes = (startIso: string) => Math.max(1, Math.round(elapsedSeconds(startIso) / 60));
 
+/**
+ * Attaches images to a task just created. The task exists by now, so a failure is reported and
+ * not thrown: "could not be saved" would make the user add the task a second time.
+ */
+async function attachImages(repos: Repositories, task: Task, images: PickedImage[]): Promise<string | null> {
+  const problems: string[] = [];
+  for (const image of images) {
+    try {
+      await repos.attachments.add(task.id, image.name, await saveAttachmentFile(task.id, image));
+    } catch (error) {
+      problems.push(`${image.name}: ${message(error)}`);
+    }
+  }
+  return problems.length > 0 ? `The task was added, but not every image. ${problems.join(' ')}` : null;
+}
+
 export const useTaskStore = create<TaskState>((set, get) => {
+  /** Counts refreshes, so an answer that arrives after a newer one was asked for is dropped. */
+  let latestRefresh = 0;
+
   /** Runs a change, then reloads. Any failure is shown to the user instead of thrown. */
   const mutate = async <T>(work: () => Promise<T>): Promise<T | null> => {
     try {
@@ -121,6 +142,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
       set((s) => ({ version: s.version + 1, error: null }));
       return result;
     } catch (error) {
+      // Show the other device's version, so the user can decide again.
+      if (error instanceof ChangedElsewhereError) {
+        await get().refresh();
+        set((s) => ({ version: s.version + 1 }));
+      }
       set({ error: message(error) });
       return null;
     }
@@ -141,6 +167,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
     },
 
     async refresh() {
+      const request = ++latestRefresh;
+      const workspace = getActiveWorkspace();
+      // Over a network an answer can arrive after the user switched day or workspace. Showing it
+      // would put one workspace's tasks under another's name.
+      const current = () => request === latestRefresh && getActiveWorkspace() === workspace;
       set({ loading: true });
       try {
         const repos = await getRepositories();
@@ -149,10 +180,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const today = todayKey();
         await ensureOccurrences(repos, date < today ? today : date, date < today ? today : date);
         const [dayTasks, overdue] = await Promise.all([tasks.listByDate(date), listOverdue(repos, todayKey())]);
-        // Ignore the result if the user switched day while this was loading.
-        if (get().selectedDate === date) set({ tasks: dayTasks, overdue, loading: false });
+        if (current() && get().selectedDate === date) set({ tasks: dayTasks, overdue, loading: false });
       } catch (error) {
-        set({ loading: false, error: message(error) });
+        if (current()) set({ loading: false, error: message(error) });
       }
     },
 
@@ -166,18 +196,18 @@ export const useTaskStore = create<TaskState>((set, get) => {
         set({ error: problems.join(' ') });
         return null;
       }
-      return mutate(async () => {
+      let imageProblem: string | null = null;
+      const added = await mutate(async () => {
         const repos = await getRepositories();
         const task = await repos.tasks.create(clean);
-        for (const image of images) {
-          const storedPath = await saveAttachmentFile(task.id, image);
-          await repos.attachments.add(task.id, image.name, storedPath);
-        }
+        imageProblem = await attachImages(repos, task, images);
         return task;
       });
+      if (imageProblem) set({ error: imageProblem });
+      return added;
     },
 
-    async updateTask(id, patch) {
+    async updateTask(id, patch, basedOn) {
       const result = await mutate(async () => {
         const repos = await getRepositories();
         // A repeating task moved onto a day that already has its copy is merged, not doubled.
@@ -189,7 +219,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
             return task;
           }
         }
-        return repos.tasks.update(id, withWeekStart(patch));
+        return repos.tasks.update(id, withWeekStart(patch), basedOn);
       });
       return result !== null;
     },
@@ -305,7 +335,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         patch.actualMinutes = task.actualMinutes + timerMinutes(task.timerStartedAt);
         patch.timerStartedAt = null;
       }
-      await get().updateTask(task.id, patch);
+      await get().updateTask(task.id, patch, task);
     },
 
     async removeTask(id) {
@@ -351,13 +381,23 @@ export const useTaskStore = create<TaskState>((set, get) => {
           return 0;
         }
       }
-      const added = await mutate(async () => {
+      let added = 0;
+      const done = await mutate(async () => {
         const { tasks } = await getRepositories();
         const base = Date.now();
-        for (const [index, draft] of drafts.entries()) await tasks.create(draft, base + index);
-        return drafts.length;
+        for (const [index, draft] of drafts.entries()) {
+          await tasks.create(draft, base + index);
+          added += 1;
+        }
+        return true;
       });
-      return added ?? 0;
+      // Stopped part-way (a dropped connection): show what did get in, so it is not imported twice.
+      if (!done && added > 0) {
+        const problem = get().error;
+        await get().refresh();
+        set((s) => ({ version: s.version + 1, error: `${added} of ${drafts.length} tasks were added. ${problem}` }));
+      }
+      return added;
     },
 
     async ensureRange(from, to) {
@@ -381,9 +421,15 @@ export const useTaskStore = create<TaskState>((set, get) => {
         return null;
       }
       const startDate = clean.taskDate as DateKey;
-      return mutate(async () => {
+      let imageProblem: string | null = null;
+      const added = await mutate(async () => {
         const repos = await getRepositories();
         const series = await repos.series.create(seriesDraft(templateFromDraft(clean), rule, startDate));
+        const undo = (error: unknown): never => {
+          // Trying again would otherwise leave two series. Best effort: the connection may be gone.
+          void repos.series.remove(series.id).catch(() => {});
+          throw error;
+        };
         // The first occurrence that falls on a working day (or is moved to one).
         const calendar = currentWorkCalendar();
         let first: DateKey | null = null;
@@ -395,19 +441,16 @@ export const useTaskStore = create<TaskState>((set, get) => {
             break;
           }
         }
-        if (!first || !target) throw new Error('This repeat rule never lands on a working day.');
-        const task = await repos.tasks.createOccurrence(
-          { ...clean, taskDate: target, weekStart: weekStartOf(target) },
-          series.id,
-          first,
-        );
+        if (!first || !target) return undo(new Error('This repeat rule never lands on a working day.'));
+        const task = await repos.tasks
+          .createOccurrence({ ...clean, taskDate: target, weekStart: weekStartOf(target) }, series.id, first)
+          .catch(undo);
         if (!task) throw new Error('The first occurrence already exists.');
-        for (const image of images) {
-          const storedPath = await saveAttachmentFile(task.id, image);
-          await repos.attachments.add(task.id, image.name, storedPath);
-        }
+        imageProblem = await attachImages(repos, task, images);
         return task;
       });
+      if (imageProblem) set({ error: imageProblem });
+      return added;
     },
 
     async saveTask(task, draft, scope) {
@@ -417,13 +460,13 @@ export const useTaskStore = create<TaskState>((set, get) => {
         set({ error: problems.join(' ') });
         return false;
       }
-      if (scope === 'one' || !task.seriesId) return get().updateTask(task.id, clean);
+      if (scope === 'one' || !task.seriesId) return get().updateTask(task.id, clean, task);
       const seriesId = task.seriesId;
       const changed = changedTemplateFields(draftFromTask(task), clean);
       const result = await mutate(async () => {
         const repos = await getRepositories();
         await mergeOnMove(repos, task, clean.taskDate, false);
-        await repos.tasks.update(task.id, withWeekStart(clean));
+        await repos.tasks.update(task.id, withWeekStart(clean), task);
         if (Object.keys(changed).length === 0) return true;
         await repos.series.update(seriesId, changed);
         const from = task.occurrenceDate ?? task.taskDate ?? todayKey();
@@ -521,10 +564,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     async stopTimer(task) {
       if (!task.timerStartedAt) return;
-      await get().updateTask(task.id, {
-        actualMinutes: task.actualMinutes + timerMinutes(task.timerStartedAt),
-        timerStartedAt: null,
-      });
+      await get().updateTask(
+        task.id,
+        { actualMinutes: task.actualMinutes + timerMinutes(task.timerStartedAt), timerStartedAt: null },
+        task,
+      );
     },
   };
 });

@@ -3,7 +3,7 @@ import { getRepositoriesFor } from '@/data';
 import { shiftDateKey, todayKey } from '@/domain/time';
 import { reminderAlerts } from '@/domain/reminders';
 import { PRIMARY_WORKSPACE, WORKSPACES } from '@/domain/workspaces';
-import { onFocusReminder, onNavigateRequest, setReminderAlerts, setWorkCalendar, updateDaySummary } from '@/platform/background';
+import { backgroundAvailable, onFocusReminder, onNavigateRequest, setReminderAlerts, setWorkCalendar, updateDaySummary } from '@/platform/background';
 import { useLeaveStore, useWorkCalendar } from '@/stores/leaveStore';
 import { readSettings, useSettingsStore, workCalendarSettings } from '@/stores/settingsStore';
 import { useReminderStore } from '@/stores/reminderStore';
@@ -32,6 +32,7 @@ export function useBackgroundSync() {
   const workspace = useWorkspaceStore((s) => s.active);
 
   useEffect(() => {
+    if (!backgroundAvailable) return;
     let cancelled = false;
     (async () => {
       try {
@@ -64,7 +65,7 @@ export function useBackgroundSync() {
   // Every workspace's reminders notify, whichever one is on screen; each is placed with its
   // own working days and leave (a day off moves it to the next working day).
   useEffect(() => {
-    if (!remindersLoaded || !settingsLoaded || !leavesLoaded) return;
+    if (!backgroundAvailable || !remindersLoaded || !settingsLoaded || !leavesLoaded) return;
     let cancelled = false;
     (async () => {
       const today = todayKey();
@@ -106,7 +107,7 @@ export function useBackgroundSync() {
 
   // The scheduler keeps the planning reminder quiet on the primary (Office) workspace's days off.
   useEffect(() => {
-    if (!settingsLoaded || !leavesLoaded) return;
+    if (!backgroundAvailable || !settingsLoaded || !leavesLoaded) return;
     (async () => {
       const [settings, leaves] = await Promise.all([
         readSettings(PRIMARY_WORKSPACE),

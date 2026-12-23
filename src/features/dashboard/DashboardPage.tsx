@@ -148,7 +148,7 @@ function UpNext({
           {tasks.map((task) => (
             <li
               key={task.id}
-              className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-2.5"
+              className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-4 max-md:grid-cols-[4.5rem_minmax(0,1fr)_auto] max-md:gap-2.5 border-b border-line py-2.5"
             >
               <span className="font-mono text-[13px] text-muted tabular-nums">{formatStartTime(task.startTime)}</span>
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -260,7 +260,7 @@ export function DashboardPage() {
             <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
             Add task
           </Button>
-          <span aria-hidden="true" className="mx-1 h-5 w-px self-center bg-line" />
+          <span aria-hidden="true" className="mx-1 h-5 w-px self-center bg-line max-md:hidden" />
           <ThemeToggle />
         </div>
       </header>

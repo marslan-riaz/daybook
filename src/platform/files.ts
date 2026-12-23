@@ -135,9 +135,16 @@ export async function openTextFile(filter: { name: string; extensions: string[] 
   });
 }
 
-/** Desktop: keeps a copy of the data in `<app data>/backups/` before a restore. Returns its path. */
+/** Keeps a copy of the data before a restore: in `<app data>/backups/` on the desktop, a download in a browser. Returns where. */
 export async function writeSafetyBackup(contents: string): Promise<string | null> {
-  if (!isTauri) return null;
+  if (!isTauri) {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '');
+    return saveFile(`Nudge before restore ${stamp}.json`, new TextEncoder().encode(contents), {
+      name: 'Nudge backup',
+      extensions: ['json'],
+      mime: 'application/json',
+    });
+  }
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<string>('write_safety_backup', { contents });
 }

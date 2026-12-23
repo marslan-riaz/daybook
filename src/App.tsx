@@ -1,9 +1,15 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
+import { SearchDialog } from '@/features/search/SearchDialog';
+import { workspaceInfo } from '@/domain/workspaces';
+import { getActiveWorkspace } from '@/data';
+import { isHosted } from '@/platform/runtime';
+import { useShortcuts } from '@/hooks/useShortcuts';
 import { useBackgroundSync } from '@/hooks/useBackgroundSync';
 import { useTaskBridge } from '@/hooks/useTaskBridge';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AppShell } from '@/components/layout/AppShell';
+import { PhoneBar } from '@/components/layout/PhoneBar';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { HeaderTools } from '@/components/ui/page';
 import { DailyPage } from '@/features/daily/DailyPage';
@@ -56,6 +62,12 @@ export default function App() {
   const loadSettings = useSettingsStore((s) => s.load);
   // Switching workspace redraws every screen from the new workspace's data.
   const workspace = useWorkspaceStore((s) => s.active);
+  // Over a network a switch takes a moment. The old space's screen must not stay usable meanwhile.
+  const opening = useWorkspaceStore((s) => s.switching) && isHosted;
+  const searchOpen = useUiStore((s) => s.searchOpen);
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen);
+  const settingsError = useSettingsStore((s) => s.error);
+  const clearSettingsError = useSettingsStore((s) => s.clearError);
   const refresh = useTaskStore((s) => s.refresh);
   const taskError = useTaskStore((s) => s.error);
   const clearTaskError = useTaskStore((s) => s.clearError);
@@ -65,11 +77,12 @@ export default function App() {
   const leaveError = useLeaveStore((s) => s.error);
   const clearLeaveError = useLeaveStore((s) => s.clearError);
   const loadLeaves = useLeaveStore((s) => s.load);
-  const error = taskError ?? reminderError ?? leaveError;
+  const error = taskError ?? reminderError ?? leaveError ?? settingsError;
   const clearError = () => {
     clearTaskError();
     clearReminderError();
     clearLeaveError();
+    clearSettingsError();
   };
 
   useEffect(() => {
@@ -82,10 +95,11 @@ export default function App() {
   useEffect(() => applyTheme(theme), [theme]);
   useBackgroundSync();
   useTaskBridge();
+  useShortcuts();
 
   return (
     <HeaderTools value={<ThemeToggle />}>
-      <AppShell sidebar={<Sidebar />} mainKey={`${workspace}|${displayKey}`}>
+      <AppShell topBar={<PhoneBar />} sidebar={<Sidebar className="hidden md:flex" />} mainKey={`${workspace}|${displayKey}`}>
         {error ? (
           <div role="alert" className="mx-auto mb-6 flex w-full max-w-[1240px] items-center gap-3 rounded-[8px] bg-urg-bg px-4 py-2.5 text-urg">
             <span className="flex-1">{error}</span>
@@ -99,11 +113,18 @@ export default function App() {
             </button>
           </div>
         ) : null}
-        <Page route={route} />
+        {opening ? (
+          <p role="status" className="m-0 text-muted">
+            Opening {workspaceInfo(getActiveWorkspace()).label}…
+          </p>
+        ) : (
+          <Page route={route} />
+        )}
       </AppShell>
       <TaskFormDialog />
       <ReminderFormDialog />
       <LeaveDialog />
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
     </HeaderTools>
   );
 }

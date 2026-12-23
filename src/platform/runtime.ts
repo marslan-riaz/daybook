@@ -2,8 +2,8 @@
 export const isTauri: boolean = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /**
- * True in the hosted Personal preview (the `personal-cloud` web build, or a browser run with
- * VITE_NUDGE_WEB_MODE=personal). Its tasks live only in the cloud: local storage is never used.
+ * True in the hosted web app (the `personal-cloud` web build, or a browser run with
+ * VITE_NUDGE_WEB_MODE=personal). Its data lives only in Supabase: local storage is never used for it.
  */
-export const isHostedPersonal: boolean =
+export const isHosted: boolean =
   !isTauri && (import.meta.env.MODE === 'personal-cloud' || import.meta.env.VITE_NUDGE_WEB_MODE === 'personal');

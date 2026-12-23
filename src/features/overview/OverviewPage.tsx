@@ -255,7 +255,7 @@ function NeedsAttention({ data, open }: { data: OverviewData; open: ReturnType<t
       {rows.length > 0 ? (
         <ul className="m-0 list-none border-t border-line-strong p-0">
           {rows.map((row) => (
-            <li key={row.key} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-2.5">
+            <li key={row.key} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-4 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1 max-md:[&>:first-child]:col-span-2 border-b border-line py-2.5">
               <SpaceName id={row.space.id} label={row.space.label} className="text-[13px] text-muted" />
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="truncate text-[15px] font-medium">{row.title}</span>

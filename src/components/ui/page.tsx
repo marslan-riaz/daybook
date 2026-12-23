@@ -45,7 +45,7 @@ export function PageHeader({
         {actions}
         {tools ? (
           <>
-            <span aria-hidden="true" className={actions ? 'mx-1 h-5 w-px bg-line' : 'hidden'} />
+            <span aria-hidden="true" className={actions ? 'mx-1 h-5 w-px bg-line max-md:hidden' : 'hidden'} />
             {tools}
           </>
         ) : null}
@@ -84,7 +84,7 @@ export function SectionHead({
         </Tag>
         {aside ? <span className="text-[13px] whitespace-nowrap text-muted">{aside}</span> : null}
       </div>
-      {action ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{action}</div> : null}
+      {action ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-md:shrink max-md:justify-start">{action}</div> : null}
     </div>
   );
 }
@@ -136,7 +136,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn('inline-flex rounded-[8px] bg-side p-[3px]', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex rounded-[8px] bg-side p-[3px] max-md:flex-wrap', className)}>
       {options.map((option) => {
         const active = option.value === value;
         return (

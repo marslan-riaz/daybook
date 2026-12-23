@@ -47,7 +47,7 @@ export function TaskRow({ task, selected, picked = false, onPick }: { task: Task
       }
       full={{
         picked,
-        onPick: () => onPick?.(task.id),
+        onPick: onPick && (() => onPick(task.id)),
         priority: <PriorityChip priority={task.priority} />,
         hours: (
           <span className="w-[6.5rem] text-right font-mono text-[13px] tabular-nums">

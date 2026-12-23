@@ -14,34 +14,30 @@ export interface TaskRowViewProps {
   repeats?: boolean;
   /** Small line under the title (start time, source, category, due date). */
   meta?: ReactNode;
-  /**
-   * The desktop row adds the select circle, priority, hours and timer.
-   * Without them (the hosted preview) the row is title + complete only.
-   */
-  full?: {
+  full: {
     picked: boolean;
-    onPick: () => void;
+    /** Left out when there is nothing to select tasks for (no other space to move them to). */
+    onPick?: () => void;
     priority: ReactNode;
     hours: ReactNode;
     timer: ReactNode;
   };
 }
 
-/**
- * The look of one task row, without any storage. `TaskRow` (desktop) and the hosted Personal
- * preview both render it, so the two lists stay the same.
- */
+/** The look of one task row, without any storage. On phones the priority, hours and timer sit under the title. */
 export function TaskRowView({ title, done, selected, onOpen, onToggle, toggleDisabled, repeats, meta, full }: TaskRowViewProps) {
   return (
     <li
       className={cn(
         'relative grid items-center gap-x-3.5 border-b border-line py-2.5 pr-1 pl-3 transition-colors hover:bg-raised',
-        full ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]',
-        (selected || full?.picked) && 'bg-raised',
+        full.onPick
+          ? 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto]'
+          : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]',
+        (selected || full.picked) && 'bg-raised',
       )}
     >
       {selected ? <span aria-hidden="true" className="absolute top-2 bottom-2 -left-px w-[2px] rounded-full bg-signal" /> : null}
-      {full ? <Checkbox tone="select" checked={full.picked} onChange={full.onPick} label={`Select ${title}`} /> : null}
+      {full.onPick ? <Checkbox tone="select" checked={full.picked} onChange={full.onPick} label={`Select ${title}`} /> : null}
       <button
         type="button"
         onClick={onOpen}
@@ -54,8 +50,8 @@ export function TaskRowView({ title, done, selected, onOpen, onToggle, toggleDis
         </span>
         {meta ? <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted">{meta}</span> : null}
       </button>
-      {full?.priority}
-      {full?.hours}
+      <span className="contents max-md:hidden">{full.priority}</span>
+      <span className="contents max-md:hidden">{full.hours}</span>
       <Button
         size="icon"
         variant="ghost"
@@ -74,7 +70,12 @@ export function TaskRowView({ title, done, selected, onOpen, onToggle, toggleDis
           <CircleCheck size={19} strokeWidth={1.8} aria-hidden="true" />
         )}
       </Button>
-      {full?.timer}
+      <span className="contents max-md:hidden">{full.timer}</span>
+      <div className={cn('flex items-center justify-between gap-3 pt-1 md:hidden', full.onPick ? 'col-span-2 col-start-2' : 'col-span-2')}>
+        {full.priority}
+        <span className="flex-1">{full.hours}</span>
+        {full.timer}
+      </div>
     </li>
   );
 }

@@ -127,7 +127,7 @@ export function CompletedPage() {
                       <li
                         key={task.id}
                         className={cn(
-                          'relative grid grid-cols-[4.75rem_minmax(0,1fr)_auto_auto_auto] items-center gap-x-3.5 border-b border-line py-2.5 pr-1 pl-1 transition-colors hover:bg-raised',
+                          'relative grid grid-cols-[4.75rem_minmax(0,1fr)_auto_auto_auto] items-center gap-x-3.5 gap-y-2 border-b border-line py-2.5 pr-1 pl-1 max-md:flex max-md:flex-wrap transition-colors hover:bg-raised',
                           selected && 'bg-raised',
                         )}
                       >
@@ -142,7 +142,7 @@ export function CompletedPage() {
                           type="button"
                           onClick={() => select(selected ? null : task.id)}
                           aria-expanded={selected}
-                          className="flex min-w-0 cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left text-text"
+                          className="flex min-w-0 cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left text-text max-md:flex-1 max-md:basis-[calc(100%-6.5rem)]"
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="truncate text-[15px] font-medium">{task.title}</span>
@@ -160,7 +160,7 @@ export function CompletedPage() {
                           })()}
                         </button>
                         <PriorityChip priority={task.priority} />
-                        <span className="w-[6.5rem] text-right font-mono text-[13px] tabular-nums">
+                        <span className="w-[6.5rem] text-right font-mono max-md:flex-1 max-md:text-left text-[13px] tabular-nums">
                           {formatMinutes(task.actualMinutes)} <span className="text-muted">/ {formatMinutes(task.estimatedMinutes)}</span>
                         </span>
                         <Button size="sm" variant="soft" onClick={() => void toggleComplete(task)}>

@@ -5,6 +5,8 @@ import { backupCounts, type BackupFile } from '@/domain/backup';
 import { formatDayTime } from '@/domain/time';
 import { backUpToFile, exportTasksCsv, pickBackup, restoreBackup } from '@/stores/dataActions';
 import { workspaceInfo } from '@/domain/workspaces';
+import { useAccountStore } from '@/stores/accountStore';
+import { isHosted } from '@/platform/runtime';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { SettingRow, SettingsGroup } from './SettingRow';
 
@@ -13,6 +15,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Backup (JSON), restore, and CSV export of tasks. */
 export function DataSettings() {
   const workspaceLabel = workspaceInfo(useWorkspaceStore((s) => s.active)).label;
+  // Hosted, a restore replaces the space for everyone in it: the database allows only the owner.
+  const canRestore = useAccountStore((s) => !isHosted || s.account?.isOwner === true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
@@ -98,12 +102,14 @@ export function DataSettings() {
           Back up (JSON)
         </Button>
       </SettingRow>
-      <SettingRow title="Restore" description="Replace current data with a backup. You confirm before anything changes.">
-        <Button size="sm" disabled={busy} onClick={() => void choose()}>
-          <Upload size={14} aria-hidden="true" />
-          Restore from backup…
-        </Button>
-      </SettingRow>
+      {canRestore ? (
+        <SettingRow title="Restore" description="Replace current data with a backup. You confirm before anything changes.">
+          <Button size="sm" disabled={busy} onClick={() => void choose()}>
+            <Upload size={14} aria-hidden="true" />
+            Restore from backup…
+          </Button>
+        </SettingRow>
+      ) : null}
       <SettingRow
         title="Export tasks"
         description="All tasks as a CSV file. For a dated Excel report with hours totals, use Export to Excel on the Calendar."

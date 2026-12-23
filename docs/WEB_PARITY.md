@@ -2,7 +2,7 @@
 
 The hosted web app runs the same `App.tsx`, screens, stores and domain rules as the Mac app. Only the storage differs: `src/data/repositories/supabase.ts` instead of `sqlite.ts`.
 
-**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 47 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 77 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
+**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 62 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 80 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
 
 ## Screens and features
 
@@ -11,6 +11,8 @@ The hosted web app runs the same `App.tsx`, screens, stores and domain rules as 
 | Sign in, sign out, signed-out access | Verified | Locally a stand-in plays Supabase Auth. Real Supabase Auth: **blocked** until a test project exists |
 | Spaces per account, enforced in Postgres | Verified | Two accounts with different grants, one with none; every table and function |
 | Owner grants and revokes spaces | Verified | Settings, People and access. Applies to open sessions at once; screens follow within 15 seconds |
+| New accounts and workers | Verified | A new account has no spaces. Granted Agents, a worker reads and writes Agents only. No worker is connected |
+| Personal tasks from the pilot web app | Verified | Same ids, text, dates and completion. Upgrade, undo, repeat and backup restore rehearsed with synthetic data; see [RELEASE.md](RELEASE.md) |
 | Switching space with a save in flight | Verified | New tasks, edits, failed edits, end-of-day note, late lists |
 | Dashboard, All spaces | Verified | |
 | Daily Tasks: all task fields, timer, complete, reopen | Verified | |
@@ -34,16 +36,16 @@ The hosted web app runs the same `App.tsx`, screens, stores and domain rules as 
 | Settings: 24-hour time, default duration | Verified | |
 | Settings: date order, week start | Built, not separately checked | |
 | Backup, Excel and CSV export | Verified | Downloads |
-| Restore | Verified | All or nothing. The safety copy is a download |
+| Restore | Verified | **Owner only** in the hosted app, because it replaces the space for everyone in it. All or nothing. The safety copy is a download |
 | Comments and dry run (Agents) | Verified | The dry run is simulated, as on the Mac |
-| Changes from other devices | Verified | Checked every 15 seconds and on focus. Edits to different fields merge; a clash asks |
+| Changes from other devices | Verified | Two signed-in browser sessions, add on one and complete on the other. Checked every 15 seconds and on focus. Edits to different fields merge; a clash asks |
 | Phone layout, 390 and 320 px | Verified | Every screen, week view and task details. Also 768 and 1320 px |
 
 ## Mac-only behaviour
 
 | On the Mac | In the browser |
 | --- | --- |
-| Planning notification and reminder alerts | **Not yet built.** Due counts show in the menu and on the Dashboard while Nudge is open. Alerts while a tab is open are possible; alerts with the browser closed need a push service |
+| Planning notification and reminder alerts | **Needs a browser equivalent; not yet built.** Due counts show in the menu and on the Dashboard while Nudge is open. Alerts while a tab is open are possible; alerts with the browser closed need a push service |
 | Launch at startup, menu bar | Cannot work in a browser. Settings says so and shows no switches |
 | ⌘1 / ⌘2 / ⌘3 to switch space | Browsers keep these for tabs. Use the switcher; the hint is hidden |
 | Task bridge for local agents | Cannot work: it reads files on the Mac. The hosted app has no agent connection yet |
@@ -51,7 +53,8 @@ The hosted web app runs the same `App.tsx`, screens, stores and domain rules as 
 
 ## Known limits
 
-- Mac data and hosted data are separate. Nothing syncs or imports between them, and tasks from the earlier Personal pilot tables are not carried over.
+- Mac data and hosted data are separate. Nothing syncs or imports between them.
+- Only the owner's pilot tasks are carried over. Another pilot member's tasks stay in the pilot table, since Personal can be shared.
 - Changes made of several steps (repeat rules, "this and following", moving a task) are not one transaction. If the connection drops in between, some steps may be done: a moved task can be in both spaces, never in neither.
 - Lists assume Supabase's default API limit of 1000 rows per request. Do not set "Max rows" lower.
 - Only an online connection works; there is no offline mode.

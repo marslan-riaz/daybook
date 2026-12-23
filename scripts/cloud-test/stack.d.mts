@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-export type AccountName = 'owner' | 'one' | 'two' | 'stranger';
+export type AccountName = 'owner' | 'one' | 'two' | 'worker' | 'stranger';
 export interface RequestInfo { method: string; path: string; search: string; body: string; signedIn: boolean }
 export interface Stack {
   url: string;
@@ -7,8 +7,12 @@ export interface Stack {
   db: Pick<Pool, 'query'>;
   control: { hook: null | ((r: RequestInfo) => unknown); requests: RequestInfo[] };
   log(): string;
+  upgrade(): Promise<void>;
+  tool(name: 'pg_dump' | 'pg_restore' | 'psql', args: string[]): string;
+  dir: string;
+  connect(database: string): Pool;
   stop(): Promise<void>;
 }
 export const ACCOUNTS: Record<AccountName, { id: string; email: string }>;
 export const PASSWORD: string;
-export function startStack(): Promise<Stack>;
+export function startStack(options?: { pilotOnly?: boolean }): Promise<Stack>;

@@ -33,7 +33,7 @@ if (!part) {
   rmSync(shots, { recursive: true, force: true });
   mkdirSync(shots, { recursive: true });
   // Each part has its own database, so they can run side by side.
-  const codes = await Promise.all(['flows', 'controls', 'screens'].map((name) => new Promise((done) => {
+  const codes = await Promise.all(['flows', 'controls', 'screens', 'sync'].map((name) => new Promise((done) => {
     spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: ['ignore', 'inherit', 'inherit'] }).on('exit', done);
   })));
   process.exit(codes.some((c) => c !== 0) ? 1 : 0);
@@ -524,6 +524,28 @@ try {
     expectThat((await row("title = 'changed later'")).length === 0, 'not restored');
   });
   await p.screenshot({ path: join(shots, 'controls-last.png') });
+  } else if (part === 'sync') {
+  // ---- two signed-in devices; only the regular 15-second check brings changes over -----------
+  const [computer, phone] = await Promise.all([open(1320, 900), open(390)]);
+  await Promise.all([computer, phone].map(async (p) => {
+    await signIn(p, 'owner');
+    await p.getByRole(p === phone ? 'button' : 'radio', { name: p === phone ? 'Menu' : 'Personal', exact: true }).waitFor();
+    await space(p, 'Personal');
+    await nav(p, 'Daily Tasks');
+  }));
+  await step('a task added on the phone appears on the computer', async () => {
+    await phone.getByRole('button', { name: 'Add task', exact: true }).first().click();
+    await phone.getByRole('dialog').getByLabel('Title').fill('From the phone');
+    await phone.getByRole('dialog').getByRole('button', { name: 'Add task', exact: true }).click();
+    // The new task opens in its pop-up, as on the Mac; close it to see the list.
+    await phone.getByText('Task details').waitFor();
+    await phone.keyboard.press('Escape');
+    await computer.getByRole('main').getByText('From the phone').first().waitFor({ timeout: 20_000 });
+  });
+  await step('completing it on the computer shows on the phone', async () => {
+    await computer.getByRole('main').getByRole('button', { name: 'Complete From the phone' }).first().click();
+    await phone.getByRole('main').getByRole('button', { name: 'Reopen From the phone' }).first().waitFor({ timeout: 20_000 });
+  });
   } else {
   // ---- every screen at every width ----------------------------------------------------------
   await seedSpaces();

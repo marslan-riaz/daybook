@@ -2,7 +2,7 @@
 
 The hosted web app runs the same `App.tsx`, screens, stores and domain rules as the Mac app. Only the storage differs: `src/data/repositories/supabase.ts` instead of `sqlite.ts`.
 
-**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 62 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 77 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
+**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 62 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 80 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
 
 ## Screens and features
 
@@ -38,7 +38,7 @@ The hosted web app runs the same `App.tsx`, screens, stores and domain rules as 
 | Backup, Excel and CSV export | Verified | Downloads |
 | Restore | Verified | **Owner only** in the hosted app, because it replaces the space for everyone in it. All or nothing. The safety copy is a download |
 | Comments and dry run (Agents) | Verified | The dry run is simulated, as on the Mac |
-| Changes from other devices | Verified | Checked every 15 seconds and on focus. Edits to different fields merge; a clash asks |
+| Changes from other devices | Verified | Two signed-in browser sessions, add on one and complete on the other. Checked every 15 seconds and on focus. Edits to different fields merge; a clash asks |
 | Phone layout, 390 and 320 px | Verified | Every screen, week view and task details. Also 768 and 1320 px |
 
 ## Mac-only behaviour

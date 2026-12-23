@@ -1,0 +1,7 @@
+/src-tauri/
+/supabase/
+/docs/
+/.pilot-test/
+/.nudge-web-preview/
+/.nudge-stage-*/
+/*.patch

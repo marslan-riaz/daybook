@@ -272,3 +272,28 @@ Migrations are SQL files in `src-tauri/migrations/`, registered in `migrations()
 - **Launch at startup** registers whichever build turned it on. Turn it on from the installed app, not from `tauri dev`.
 - Image attachments are not included in JSON backups.
 - Backup, restore, CSV export and search cover the workspace that is open.
+
+## Private Personal web preview
+
+The browser-only Personal preview is separate from the desktop app and browser-local mode. It supports signed-in Personal tasks: create, edit, complete and reopen, with a manual refresh and a 15-second refresh while the browser is visible. An edit based on an old revision is rejected instead of overwriting a newer change. It does not sync or import a Mac database, Office or Agents workspaces, reminders, recurring tasks, or attachments. The existing desktop app still uses its own local SQLite stores.
+
+### Stage before sharing
+
+1. Use a **dedicated staging Supabase project**, with signup and anonymous sign-in disabled in Authentication settings. Apply only `supabase/migrations/20261223070100_personal_cloud_pilot.sql`. This is not a migration for any existing Nudge database.
+2. Create test accounts through the Supabase dashboard, not through the web app. In the SQL editor, add the intended user's Auth UUID to the app allowlist:
+   ```sql
+   insert into nudge_private.pilot_members (user_id)
+   values ('<the invited Auth user UUID>');
+   ```
+   Add or revoke access using the UUID in the Auth dashboard. Do not use a service-role credential or put passwords in the repository, deployment variables, or logs.
+3. Configure **only the staging web build** with `VITE_SUPABASE_URL=https://<project-ref>.supabase.co`, and `VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…`. Leave these out of the existing desktop and normal browser-local builds. These two values are public client settings; authorisation is enforced in Postgres. Configure the Supabase Auth Site URL to the intended preview origin and keep allowed redirect URLs narrow.
+4. In a separately identified Nudge Vercel project, use a **standard Vite project** (root `.`, build `npm run web:build`, output `dist`), not Vercel Services. If the import wizard proposes a Rust service named `src-tauri`, remove that service or exit Services mode. It is only the desktop wrapper and there is no Rust web entry point. `.vercelignore` excludes it from documented CLI source uploads, but is not a guarantee about Git import discovery. Verify the temporary preview before assigning a domain or importing data.
+
+If import still tries to create Services, run `npm run web:prebuild` with the dedicated Supabase settings available to the build. The command produces only Build Output API v3 static files at `.nudge-web-preview/.vercel/output`; it will not link, upload, overwrite a previous artifact, or start a service. From that clean artifact folder, an authorised user can link the **verified Nudge project only**, and then run `vercel deploy --prebuilt` for a preview (do not use `--prod` for the first check). The CLI receives built files, not the repository or `src-tauri`. Do not link the existing portfolio project. See [Build Output API](https://vercel.com/docs/build-output-api), [standard project configuration](https://vercel.com/docs/project-configuration/vercel-json), [Services configuration](https://vercel.com/docs/services#top-level-configuration-in-services-mode), and [source exclusions](https://vercel.com/docs/deployments/vercel-ignore).
+
+### Acceptance and rollback
+
+- Run `npm run typecheck`, `npm test` and `npm run build`. After startup in a disposable local Supabase database, `supabase test db` can run the pgTAP checks under `supabase/tests`; don't point that command at a production app.
+- With synthetic tasks, check a signed-out browser cannot see tasks, and a second invited account cannot read or edit the first user's tasks. Also verify a third non-allowlisted account cannot enter the preview at all.
+- Sign in as the same test account in two independent browser profiles. Add a task in the phone viewport, open the second profile and complete it, then confirm both show it as completed after Refresh. Start editing from the older view on the first profile while the other device changes it: the old draft must not overwrite the newer version. Disable the network during a create and retry the same draft when connected; the request key prevents a duplicate for that draft while the screen is open.
+- This staging flow has no offline edits, background mobile notifications, or automatic data import. To stop access, remove the preview or revoke pilot membership in the staging database. Existing Mac data and the portfolio site remain independent.

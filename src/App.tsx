@@ -2,7 +2,10 @@ import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useBackgroundSync } from '@/hooks/useBackgroundSync';
 import { useTaskBridge } from '@/hooks/useTaskBridge';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { AppShell } from '@/components/layout/AppShell';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { HeaderTools } from '@/components/ui/page';
 import { DailyPage } from '@/features/daily/DailyPage';
 import { TaskFormDialog } from '@/features/daily/TaskFormDialog';
 import { CalendarPage } from '@/features/calendar/CalendarPage';
@@ -81,9 +84,8 @@ export default function App() {
   useTaskBridge();
 
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <main key={`${workspace}|${displayKey}`} className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-8">
+    <HeaderTools value={<ThemeToggle />}>
+      <AppShell sidebar={<Sidebar />} mainKey={`${workspace}|${displayKey}`}>
         {error ? (
           <div role="alert" className="mx-auto mb-6 flex w-full max-w-[1240px] items-center gap-3 rounded-[8px] bg-urg-bg px-4 py-2.5 text-urg">
             <span className="flex-1">{error}</span>
@@ -98,10 +100,10 @@ export default function App() {
           </div>
         ) : null}
         <Page route={route} />
-      </main>
+      </AppShell>
       <TaskFormDialog />
       <ReminderFormDialog />
       <LeaveDialog />
-    </div>
+    </HeaderTools>
   );
 }

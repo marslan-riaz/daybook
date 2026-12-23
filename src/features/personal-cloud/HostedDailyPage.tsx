@@ -80,7 +80,7 @@ function Problem({ children }: { children: ReactNode }) {
  * every read and write goes through the cloud adapter, and only what it stores is shown
  * (no priority, hours, timer, repeats, images or moving between spaces).
  */
-export function HostedDailyPage({ repo, actions }: { repo: PilotRepository; actions?: ReactNode }) {
+export function HostedDailyPage({ repo }: { repo: PilotRepository }) {
   const today = todayKey();
   const [selectedDate, setSelectedDate] = useState(today);
   const [filter, setFilter] = useState<DayFilter>('all');
@@ -226,7 +226,6 @@ export function HostedDailyPage({ repo, actions }: { repo: PilotRepository; acti
   return (
     <PageShell>
       <PageHeader
-        themeToggle={false}
         eyebrow={<>{formatLongDate(selectedDate)} · Personal</>}
         title={dayTitle(selectedDate, today)}
         actions={
@@ -249,7 +248,6 @@ export function HostedDailyPage({ repo, actions }: { repo: PilotRepository; acti
               <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
               Add task
             </Button>
-            {actions}
           </>
         }
       />

@@ -7,3 +7,7 @@ src-tauri/target
 src-tauri/gen
 .DS_Store
 .hallmark/
+
+# Temporary local Vercel Build Output API staging (do not commit or upload as source).
+.nudge-web-preview/
+.nudge-stage-*/

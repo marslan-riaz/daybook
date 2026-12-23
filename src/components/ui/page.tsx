@@ -17,6 +17,7 @@ export function PageHeader({
   title,
   actions,
   children,
+  themeToggle = true,
 }: {
   /** Small line above the title: a date, a range, a count. */
   eyebrow?: ReactNode;
@@ -25,6 +26,8 @@ export function PageHeader({
   actions?: ReactNode;
   /** Extra content under the title (navigation, a status). */
   children?: ReactNode;
+  /** The light/dark switch saves to local settings; the hosted preview turns it off. */
+  themeToggle?: boolean;
 }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
@@ -37,8 +40,12 @@ export function PageHeader({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {actions}
-        <span aria-hidden="true" className={actions ? 'mx-1 h-5 w-px bg-line' : 'hidden'} />
-        <ThemeToggle />
+        {themeToggle ? (
+          <>
+            <span aria-hidden="true" className={actions ? 'mx-1 h-5 w-px bg-line' : 'hidden'} />
+            <ThemeToggle />
+          </>
+        ) : null}
       </div>
     </header>
   );

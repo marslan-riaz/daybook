@@ -7,7 +7,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import { join } from 'node:path';
-import { cache, native, postgrest, root, setup } from './setup.mjs';
+import { cache, native, postgrest, root, setup, tools } from './setup.mjs';
 
 const SECRET = 'synthetic-secret-for-local-tests-only-0123456789';
 const b64 = (v) => Buffer.from(v).toString('base64url');
@@ -23,11 +23,13 @@ export const ACCOUNTS = {
   owner: { id: 'a1111111-1111-4111-8111-111111111111', email: 'owner@example.test' },
   one: { id: 'b2222222-2222-4222-8222-222222222222', email: 'one@example.test' },
   two: { id: 'c3333333-3333-4333-8333-333333333333', email: 'two@example.test' },
+  worker: { id: 'e5555555-5555-4555-8555-555555555555', email: 'worker@example.test' },
   stranger: { id: 'd4444444-4444-4444-8444-444444444444', email: 'stranger@example.test' },
 };
 export const PASSWORD = 'synthetic';
 
-export async function startStack() {
+/** `pilotOnly` stops where the pilot release is: its migration applied, no owner named. */
+export async function startStack({ pilotOnly = false } = {}) {
   await setup();
   const dir = join(cache, `run-${process.pid}-${randomUUID().slice(0, 8)}`);
   mkdirSync(dir, { recursive: true });
@@ -60,11 +62,13 @@ export async function startStack() {
   await until('Postgres', () => db.query('select 1').then(() => true));
   await db.query(readFileSync(join(root, 'scripts/cloud-test/bootstrap.sql'), 'utf8'));
   const migrations = join(root, 'supabase/migrations');
-  for (const file of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) {
+  const files = readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort();
+  const apply = async (file) => {
     await db.query(readFileSync(join(migrations, file), 'utf8')).catch((e) => { throw new Error(`${file}: ${e.message} (at ${e.position})`); });
-  }
+  };
+  for (const file of pilotOnly ? files.slice(0, 1) : files) await apply(file);
   for (const { id, email } of Object.values(ACCOUNTS)) await db.query('insert into auth.users (id, email) values ($1, $2)', [id, email]);
-  await db.query('insert into nudge_private.app_owner (user_id) values ($1)', [ACCOUNTS.owner.id]);
+  if (!pilotOnly) await db.query('insert into nudge_private.app_owner (user_id) values ($1)', [ACCOUNTS.owner.id]);
 
   const conf = join(dir, 'postgrest.conf');
   writeFileSync(conf, `db-uri = "postgres://authenticator:test@127.0.0.1:${pgPort}/postgres"\ndb-schemas = "public"\ndb-anon-role = "anon"\njwt-secret = "${SECRET}"\ndb-max-rows = 1000\nserver-host = "127.0.0.1"\nserver-port = ${restPort}\n`);
@@ -125,6 +129,16 @@ export async function startStack() {
   return {
     url: `http://127.0.0.1:${gateway.address().port}`, key: 'sb_publishable_synthetic', db, control,
     log: () => log,
+    /** The migrations after the pilot's, then what Supabase does by itself: tell the API about them. */
+    async upgrade() {
+      for (const file of files.slice(1)) await apply(file);
+      await db.query("notify pgrst, 'reload schema'");
+      await until('The new API', () => fetch(`http://127.0.0.1:${restPort}/rpc/nudge_sync`, { method: 'POST' }).then((r) => r.status === 401));
+    },
+    /** pg_dump, pg_restore or psql of the same version, against this server. */
+    tool: (name, args) => execFileSync(join(tools, 'bin', name), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'postgres', ...args], { encoding: 'utf8', stdio: 'pipe' }),
+    dir,
+    connect: (database) => new Pool({ host: '127.0.0.1', port: pgPort, user: 'postgres', database }),
     async stop() {
       gateway.closeAllConnections();
       gateway.close();

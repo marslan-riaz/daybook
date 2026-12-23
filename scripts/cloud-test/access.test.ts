@@ -111,6 +111,42 @@ describe('writes across spaces', () => {
   });
 });
 
+describe('worker accounts', () => {
+  it('has nothing until granted, then Agents and nothing else', async () => {
+    const worker = await signIn(stack, 'worker');
+    expect((await readAccess(worker)).workspaces).toEqual([]);
+    await setAccess(owner, ACCOUNTS.worker.id, 'agents', true);
+    expect((await readAccess(worker)).workspaces.map((w) => w.id)).toEqual(['agents']);
+
+    const agents = createSupabaseRepositories(worker, 'agents').tasks;
+    const made = await agents.create(draft({ title: 'By a worker' }));
+    expect((await agents.update(made.id, { notes: 'x' })).notes).toBe('x');
+    for (const table of TABLES) expect(await visible(worker, table), table).toEqual(['agents']);
+    for (const space of ['office', 'personal'] as const) {
+      const closed = createSupabaseRepositories(worker, space).tasks;
+      expect(await closed.get(tasks[space])).toBeNull();
+      await expect(closed.create(draft())).rejects.toThrow('do not have access');
+    }
+    await expect(setAccess(worker, ACCOUNTS.worker.id, 'office', true)).rejects.toThrow('access');
+    await setAccess(owner, ACCOUNTS.worker.id, 'agents', false);
+    await expect(agents.create(draft())).rejects.toThrow('do not have access');
+  });
+});
+
+describe('restoring a backup', () => {
+  it('is the owner’s alone, even in a granted space', async () => {
+    const count = async () => (await stack.db.query("select count(*)::int n from nudge_tasks where workspace_id = 'agents'")).rows[0].n;
+    const had = await count();
+    const theirs = createSupabaseRepositories(two, 'agents').backup;
+    await expect(theirs.replaceAll(await theirs.exportAll())).rejects.toThrow('do not have access');
+    expect(await count()).toBe(had);
+    const mine = createSupabaseRepositories(owner, 'agents').backup;
+    await mine.replaceAll(await mine.exportAll());
+    expect(await count()).toBe(had);
+    expect((await stack.db.query("select has_function_privilege('authenticated', 'nudge_private.nudge_replace_workspace(text,jsonb)', 'execute') as can")).rows).toEqual([{ can: false }]);
+  });
+});
+
 describe('granting and revoking', () => {
   it('is for the owner only', async () => {
     await expect(listIdentities(one)).rejects.toThrow('access');

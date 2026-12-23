@@ -284,17 +284,11 @@ The hosted build (`npm run web:build`) is the same app as on the Mac (`App.tsx`,
 - **Several devices:** changes arrive every 15 seconds and when the page gets focus. Edits to different fields are merged; a clash on the same field asks before replacing anything.
 - **Tests:** the first `test:cloud` or `test:hosted` run downloads pinned Postgres, PostgREST and Playwright builds into `node_modules/.cache`. `test:hosted` needs Google Chrome.
 
-### Stage before sharing
+### Releasing
 
-1. Use a **dedicated staging Supabase project**, with signup and anonymous sign-in disabled in Authentication settings. Apply the files in `supabase/migrations/` in order. They only add tables; the earlier pilot's tasks are not carried over. This is not a migration for any existing Nudge database. Keep the API's "Max rows" at 1000 or more.
-2. Create test accounts through the Supabase dashboard, not through the web app. In the SQL editor, name the owner once:
-   ```sql
-   insert into nudge_private.app_owner (user_id)
-   values ('<the owner’s Auth user UUID>');
-   ```
-   Other accounts start with no spaces; the owner grants them in the app. Do not use a service-role credential or put passwords in the repository, deployment variables, or logs.
-3. Configure **only the staging web build** with `VITE_SUPABASE_URL=https://<project-ref>.supabase.co`, and `VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…`. Leave these out of the existing desktop and normal browser-local builds. These two values are public client settings; authorisation is enforced in Postgres. Configure the Supabase Auth Site URL to the intended preview origin and keep allowed redirect URLs narrow.
-4. In a separately identified Nudge Vercel project, use a **standard Vite project** (root `.`, build `npm run web:build`, output `dist`), not Vercel Services. If the import wizard proposes a Rust service named `src-tauri`, remove that service or exit Services mode. It is only the desktop wrapper and there is no Rust web entry point. `.vercelignore` excludes it from documented CLI source uploads, but is not a guarantee about Git import discovery. Verify the temporary preview before assigning a domain or importing data.
+Follow [docs/RELEASE.md](docs/RELEASE.md): backup, migration, cutover, deploy, smoke test and recovery. Preview and Production use separate Supabase projects; the build stops if they are mixed up (`NUDGE_PRODUCTION_REF`). Accounts are created in the Supabase dashboard and start with no spaces. Never use a service-role key, or put passwords in the repository, deployment variables or logs.
+
+Use a **standard Vite project** on Vercel (root `.`, build `npm run web:build`, output `dist`), not Vercel Services. If the import wizard proposes a Rust service named `src-tauri`, remove it: it is only the desktop wrapper.
 
 If import still tries to create Services, run `npm run web:prebuild` with the dedicated Supabase settings available to the build. The command produces only Build Output API v3 static files at `.nudge-web-preview/.vercel/output`; it will not link, upload, overwrite a previous artifact, or start a service. From that clean artifact folder, an authorised user can link the **verified Nudge project only**, and then run `vercel deploy --prebuilt` for a preview (do not use `--prod` for the first check). The CLI receives built files, not the repository or `src-tauri`. Do not link the existing portfolio project. See [Build Output API](https://vercel.com/docs/build-output-api), [standard project configuration](https://vercel.com/docs/project-configuration/vercel-json), [Services configuration](https://vercel.com/docs/services#top-level-configuration-in-services-mode), and [source exclusions](https://vercel.com/docs/deployments/vercel-ignore).
 
@@ -303,4 +297,4 @@ If import still tries to create Services, run `npm run web:prebuild` with the de
 - Run `npm run typecheck`, `npm test` and `npm run build`. After startup in a disposable local Supabase database, `supabase test db` can run the pgTAP checks under `supabase/tests`; don't point that command at a production app.
 - With synthetic tasks, check a signed-out browser cannot see tasks, and that two accounts with different spaces see only their own, and that an account without spaces cannot enter at all.
 - Sign in as the same test account in two independent browser profiles. Add a task in the phone viewport, open the second profile and complete it, then confirm both show it as completed after Refresh. Start editing from the older view on the first profile while the other device changes it: the old draft must not overwrite the newer version. Disable the network during a create and retry the same draft when connected; the request key prevents a duplicate for that draft while the screen is open.
-- This staging flow has no offline edits, background mobile notifications, or automatic data import. To stop access, take the account's spaces away in Settings, or remove the preview. Existing Mac data and the portfolio site remain independent.
+- There are no offline edits, background mobile notifications, or automatic data import. To stop access, take the account's spaces away in Settings, or remove the preview. Existing Mac data and the portfolio site remain independent.

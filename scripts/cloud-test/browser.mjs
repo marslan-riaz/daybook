@@ -345,6 +345,7 @@ try {
             if (text.includes(`Secret of ${other}`)) throw new Error(`${other} on ${screen}`);
           }
           if (text.includes('People and access')) throw new Error('owner section shown');
+          if (text.includes('Restore from backup')) throw new Error('restore offered to someone other than the owner');
         }
       }
     });

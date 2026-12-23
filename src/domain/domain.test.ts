@@ -21,6 +21,8 @@ const task = (over: Partial<Task>): Task => ({
   timerStartedAt: null,
   seriesId: null,
   occurrenceDate: null,
+  source: 'manual',
+  agentName: null,
   createdAt: '2026-11-11T00:00:00.000Z',
   updatedAt: '2026-11-11T00:00:00.000Z',
   ...over,

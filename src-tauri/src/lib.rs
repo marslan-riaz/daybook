@@ -1,3 +1,6 @@
+mod agent_run;
+mod bridge;
+mod build_test;
 mod files;
 mod notify;
 mod scheduler;
@@ -19,8 +22,8 @@ const NAVIGATE_EVENT: &str = "navigate";
 /// Event asking the Reminders screen to highlight one reminder; the payload is its id.
 const FOCUS_REMINDER_EVENT: &str = "focus-reminder";
 
-/// Must match DB_URL in src/data/repositories/sqlite.ts.
-const DB_URL: &str = "sqlite:daybook.db";
+/// One database per workspace (Office, Personal, Agents). Must match DB_URLS in src/data/index.ts.
+const DB_URLS: [&str; 3] = ["sqlite:daybook.db", "sqlite:personal.db", "sqlite:agents.db"];
 
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "heic", "bmp"];
 
@@ -61,6 +64,30 @@ fn migrations() -> Vec<Migration> {
             version: 6,
             description: "leaves",
             sql: include_str!("../migrations/0006_leaves.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 7,
+            description: "task bridge request ledger",
+            sql: include_str!("../migrations/0007_bridge_requests.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 8,
+            description: "task source (manual or agent)",
+            sql: include_str!("../migrations/0008_task_source.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 9,
+            description: "task comments",
+            sql: include_str!("../migrations/0009_task_comments.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 10,
+            description: "agent runs (simulated dry runs)",
+            sql: include_str!("../migrations/0010_agent_runs.sql"),
             kind: MigrationKind::Up,
         },
     ]
@@ -172,6 +199,173 @@ fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
+// ---- Local task bridge (see bridge.rs) ---------------------------------------------
+
+#[tauri::command]
+fn bridge_listening(bridge: tauri::State<'_, bridge::Bridge>) {
+    bridge.listening();
+}
+
+#[tauri::command]
+fn bridge_respond(
+    bridge: tauri::State<'_, bridge::Bridge>,
+    request_id: String,
+    body: String,
+    response: String,
+) -> Result<(), String> {
+    bridge.respond(&request_id, &body, &response)
+}
+
+// ---- Run Claude once (see agent_run.rs) ---------------------------------------------
+
+/// Checks the selected folder against the configured billing repo and reads its base revision.
+#[tauri::command]
+async fn agent_run_preflight(selected: String, configured: String) -> Result<agent_run::Preflight, String> {
+    tauri::async_runtime::spawn_blocking(move || agent_run::preflight(&selected, &configured))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Where the Claude executable is, if it can be found (shown before launch).
+#[tauri::command]
+fn agent_run_claude_path() -> Option<String> {
+    agent_run::find_claude().map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Shows a folder picker for the billing repo.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().blocking_pick_folder();
+    let Some(picked) = picked else { return Ok(None) };
+    Ok(Some(picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned()))
+}
+
+/// Runs Claude once, after the user confirmed the ticket, folder and base revision.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn agent_run_claude_once(
+    app: AppHandle,
+    run_id: String,
+    selected: String,
+    configured: String,
+    expected_base: String,
+    prompt: String,
+    timeout_secs: u64,
+) -> Result<agent_run::RunOutcome, String> {
+    let program = agent_run::find_claude().ok_or("Claude Code (the claude command) was not found on this Mac.")?;
+    let diffs_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("agent-runs");
+    let work_root = std::env::temp_dir().join("nudge-runs");
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(30, agent_run::MAX_TIMEOUT_SECS));
+    tauri::async_runtime::spawn_blocking(move || {
+        agent_run::run_once(agent_run::RunRequest {
+            run_id: &run_id,
+            selected: &selected,
+            configured: &configured,
+            expected_base: &expected_base,
+            prompt: &prompt,
+            timeout,
+            launcher: agent_run::claude_launcher(program),
+            diffs_dir: &diffs_dir,
+            work_root: &work_root,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---- Build and test: Claude builds, Codex tests (see build_test.rs) -------------------
+
+fn agent_dirs(app: &AppHandle) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let runs = app.path().app_data_dir().map_err(|e| e.to_string())?.join("agent-runs");
+    Ok((runs, std::env::temp_dir().join("nudge-runs")))
+}
+
+/// Read-only account checks: which account and billing route each tool would use.
+#[tauri::command]
+async fn agent_account_status() -> Vec<build_test::AccountStatus> {
+    tauri::async_runtime::spawn_blocking(|| {
+        vec![
+            build_test::account_status("claude", agent_run::find_claude(), &["auth", "status", "--json"]),
+            build_test::account_status("codex", build_test::find_codex(), &["login", "status"]),
+        ]
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Phase 1: Claude builds in a disposable, sandboxed checkout; its exact changes are saved.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn agent_build(
+    app: AppHandle,
+    run_id: String,
+    selected: String,
+    configured: String,
+    expected_base: String,
+    prompt: String,
+    timeout_secs: u64,
+) -> Result<build_test::BuildSnapshot, String> {
+    let program = agent_run::find_claude().ok_or("Claude Code (the claude command) was not found on this Mac.")?;
+    let (runs_dir, work_root) = agent_dirs(&app)?;
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(30, agent_run::MAX_TIMEOUT_SECS));
+    tauri::async_runtime::spawn_blocking(move || {
+        build_test::build(build_test::PhaseRequest {
+            run_id: &run_id,
+            selected: &selected,
+            configured: &configured,
+            expected_base: &expected_base,
+            prompt: &prompt,
+            timeout,
+            launcher: agent_run::claude_launcher(program),
+            runs_dir: &runs_dir,
+            work_root: &work_root,
+            sandboxed: true,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Phase 2: Codex builds and tests exactly that change in a fresh, sandboxed checkout.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn agent_test(
+    app: AppHandle,
+    run_id: String,
+    selected: String,
+    configured: String,
+    expected_base: String,
+    expected_tree: String,
+    prompt: String,
+    ticket: String,
+    timeout_secs: u64,
+) -> Result<build_test::TestObservation, String> {
+    let program = build_test::find_codex().ok_or("Codex (the codex command) was not found on this Mac.")?;
+    let (runs_dir, work_root) = agent_dirs(&app)?;
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(30, agent_run::MAX_TIMEOUT_SECS));
+    tauri::async_runtime::spawn_blocking(move || {
+        build_test::test(
+            build_test::PhaseRequest {
+                run_id: &run_id,
+                selected: &selected,
+                configured: &configured,
+                expected_base: &expected_base,
+                prompt: &prompt,
+                timeout,
+                launcher: build_test::codex_launcher(program),
+                runs_dir: &runs_dir,
+                work_root: &work_root,
+                sandboxed: true,
+            },
+            &expected_tree,
+            &ticket,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ---- Window and menu bar -------------------------------------------------------------
 
 /// Brings the main window back (it is hidden, not closed, when the user closes it)
@@ -188,14 +382,14 @@ fn show_main<R: Runtime>(app: &AppHandle<R>, route: Option<&str>) {
 }
 
 fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Daybook", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Nudge", true, None::<&str>)?;
     let today = MenuItem::with_id(app, "today", "Today's tasks", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Daybook", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Nudge", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &today, &separator, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Daybook")
+        .tooltip("Nudge")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -215,8 +409,9 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(
-            tauri_plugin_sql::Builder::default()
-                .add_migrations(DB_URL, migrations())
+            DB_URLS
+                .iter()
+                .fold(tauri_plugin_sql::Builder::default(), |builder, url| builder.add_migrations(url, migrations()))
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
@@ -245,6 +440,9 @@ pub fn run() {
             build_tray(&handle)?;
             scheduler::start(handle.clone());
 
+            app.manage(bridge::Bridge::new(&bridge::root(&handle)?));
+            bridge::start(handle.clone());
+
             // The window starts hidden (tauri.conf.json); show it unless started at login.
             if !std::env::args().any(|arg| arg == HIDDEN_ARG) {
                 show_main(&handle, None);
@@ -252,7 +450,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps Daybook running in the menu bar so notifications still fire.
+            // Closing the window keeps Nudge running in the menu bar so notifications still fire.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
@@ -273,10 +471,19 @@ pub fn run() {
             set_launch_at_login,
             files::save_file,
             files::open_text_file,
-            files::write_safety_backup
+            files::write_safety_backup,
+            bridge_listening,
+            bridge_respond,
+            agent_run_preflight,
+            agent_run_claude_path,
+            agent_run_claude_once,
+            pick_folder,
+            agent_account_status,
+            agent_build,
+            agent_test
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Daybook");
+        .expect("error while building Nudge");
 
     #[allow(unused_variables)]
     app.run(|app, event| match event {

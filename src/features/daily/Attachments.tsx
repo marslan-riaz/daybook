@@ -18,7 +18,7 @@ function Thumb({ attachment, onOpen, onRemove }: { attachment: Attachment; onOpe
   }, [attachment.storedPath]);
 
   return (
-    <div className="relative h-[72px] overflow-hidden rounded-lg border border-line bg-low-bg">
+    <div className="relative h-[72px] overflow-hidden rounded-[7px] border border-line bg-raised">
       {url ? (
         <button
           type="button"
@@ -37,7 +37,7 @@ function Thumb({ attachment, onOpen, onRemove }: { attachment: Attachment; onOpe
         type="button"
         aria-label={`Remove ${attachment.fileName}`}
         onClick={onRemove}
-        className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-black/60 text-white"
+        className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-text/70 text-bg"
       >
         <X size={12} aria-hidden="true" />
       </button>
@@ -96,7 +96,7 @@ export function Attachments({ taskId }: { taskId: string }) {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted">Images</span>
+      <span className="text-[13px] text-muted">Images</span>
       <div className="grid grid-cols-3 gap-2">
         {items.map((attachment) => (
           <Thumb key={attachment.id} attachment={attachment} onOpen={setPreview} onRemove={() => void remove(attachment)} />
@@ -104,7 +104,7 @@ export function Attachments({ taskId }: { taskId: string }) {
         <button
           type="button"
           onClick={() => void add()}
-          className="flex h-[72px] cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-muted bg-transparent text-xs text-muted hover:border-accent hover:text-atext"
+          className="flex h-[72px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[7px] border border-dashed border-line-strong bg-transparent text-xs text-muted transition-colors hover:border-signal-ink hover:text-text"
         >
           <ImagePlus size={16} aria-hidden="true" />
           Add image

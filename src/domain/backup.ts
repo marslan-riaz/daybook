@@ -1,4 +1,4 @@
-import type { Attachment, CustomReminderType, DailyNote, Reminder, Task, TaskSeries } from './types';
+import type { Attachment, CustomReminderType, DailyNote, Reminder, Task, TaskSeries, TaskComment } from './types';
 import type { Leave } from './workCalendar';
 
 /**
@@ -20,6 +20,8 @@ export interface BackupData {
   reminderTypes: Deletable<CustomReminderType>[];
   series: Deletable<TaskSeries>[];
   leaves: Deletable<Leave>[];
+  /** Missing in backups made before comments existed. */
+  comments?: Deletable<TaskComment>[];
   settings: Record<string, string>;
 }
 
@@ -59,24 +61,26 @@ function list<T>(value: unknown, name: string, check: (item: Record<string, unkn
 
 /**
  * Reads a backup file's text. Throws an Error with a plain explanation when it is not
- * a Daybook backup or is damaged; fills in fields that older backups may lack.
+ * a Nudge backup or is damaged; fills in fields that older backups may lack.
  */
 export function parseBackup(text: string): BackupFile {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error('This file is not a Daybook backup (it is not valid JSON).');
+    throw new Error('This file is not a Nudge backup (it is not valid JSON).');
   }
-  if (!isObject(raw) || raw.format !== BACKUP_FORMAT) throw new Error('This file is not a Daybook backup.');
+  if (!isObject(raw) || raw.format !== BACKUP_FORMAT) throw new Error('This file is not a Nudge backup.');
   if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) {
-    throw new Error('This backup was made by a newer version of Daybook.');
+    throw new Error('This backup was made by a newer version of Nudge.');
   }
   if (!isObject(raw.data)) throw new Error('The backup has no data.');
   const d = raw.data;
   try {
     const tasks = list<Deletable<Task>>(d.tasks, 'tasks', (t) => str(t.id) && str(t.title) && strOrNull(t.taskDate) && num(t.estimatedMinutes) && num(t.actualMinutes) && str(t.createdAt)).map(
-      (t) => ({ ...t, weekStart: t.weekStart ?? (t.taskDate as string | null) ?? t.createdAt.slice(0, 10), seriesId: t.seriesId ?? null, occurrenceDate: t.occurrenceDate ?? null }),
+      (t) => ({ ...t, weekStart: t.weekStart ?? (t.taskDate as string | null) ?? t.createdAt.slice(0, 10), seriesId: t.seriesId ?? null, occurrenceDate: t.occurrenceDate ?? null,
+        // Backups made before task sources existed: every task was typed in the app.
+        source: (t.source === 'agent' ? 'agent' : 'manual') as Task['source'], agentName: t.source === 'agent' && typeof t.agentName === 'string' ? t.agentName : null }),
     );
     const settings = d.settings === undefined ? {} : d.settings;
     if (!isObject(settings) || !Object.values(settings).every(str)) throw new BackupError('"settings" is not valid.');
@@ -95,6 +99,7 @@ export function parseBackup(text: string): BackupFile {
         reminderTypes: list(d.reminderTypes, 'reminderTypes', (t) => str(t.id) && str(t.name)),
         series: list(d.series, 'series', (s) => str(s.id) && str(s.title) && str(s.kind) && str(s.startDate) && Array.isArray(s.weekdays)),
         // Added after the first backups; older files simply have none.
+        comments: d.comments === undefined ? [] : list(d.comments, 'comments', (c) => str(c.id) && str(c.taskId) && str(c.body) && str(c.authorName) && (c.authorKind === 'agent' || c.authorKind === 'user') && str(c.createdAt)),
         leaves: list(d.leaves, 'leaves', (l) => str(l.id) && str(l.startDate) && str(l.endDate) && (l.endDate as string) >= (l.startDate as string)),
         settings: settings as Record<string, string>,
       },

@@ -17,6 +17,8 @@ const task = (over: Partial<Task>): Task => ({
   timerStartedAt: null,
   seriesId: null,
   occurrenceDate: null,
+  source: 'manual',
+  agentName: null,
   createdAt: '2026-11-11T00:00:00.000Z',
   updatedAt: '2026-11-11T00:00:00.000Z',
   ...over,
@@ -129,9 +131,9 @@ describe('backup', () => {
     expect(await target.settings.getAll()).toEqual({ theme: 'dark' });
   });
 
-  it('rejects files that are not Daybook backups, with a clear reason', () => {
+  it('rejects files that are not Nudge backups, with a clear reason', () => {
     expect(() => parseBackup('not json')).toThrow('not valid JSON');
-    expect(() => parseBackup('{"hello":1}')).toThrow('not a Daybook backup');
+    expect(() => parseBackup('{"hello":1}')).toThrow('not a Nudge backup');
     expect(() => parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 99, data: {} }))).toThrow('newer version');
     expect(() => parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, data: { tasks: [{ id: 1 }] } }))).toThrow(
       'damaged',

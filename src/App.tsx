@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useBackgroundSync } from '@/hooks/useBackgroundSync';
+import { useTaskBridge } from '@/hooks/useTaskBridge';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { DailyPage } from '@/features/daily/DailyPage';
 import { TaskFormDialog } from '@/features/daily/TaskFormDialog';
@@ -16,11 +17,15 @@ import { WeeklyPage } from '@/features/weekly/WeeklyPage';
 import { useLeaveStore } from '@/stores/leaveStore';
 import { useReminderStore } from '@/stores/reminderStore';
 import { applyTheme, useSettingsStore } from '@/stores/settingsStore';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { useTaskStore } from '@/stores/taskStore';
 import { useUiStore, type Route } from '@/stores/uiStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 function Page({ route }: { route: Route }) {
   switch (route) {
+    case 'overview':
+      return <OverviewPage />;
     case 'dashboard':
       return <DashboardPage />;
     case 'daily':
@@ -46,6 +51,8 @@ export default function App() {
   // Changing time/date format or week start redraws the screen with the new formatters.
   const displayKey = useSettingsStore((s) => `${s.timeFormat}|${s.dateOrder}|${s.weekStartsOn}`);
   const loadSettings = useSettingsStore((s) => s.load);
+  // Switching workspace redraws every screen from the new workspace's data.
+  const workspace = useWorkspaceStore((s) => s.active);
   const refresh = useTaskStore((s) => s.refresh);
   const taskError = useTaskStore((s) => s.error);
   const clearTaskError = useTaskStore((s) => s.clearError);
@@ -71,13 +78,14 @@ export default function App() {
 
   useEffect(() => applyTheme(theme), [theme]);
   useBackgroundSync();
+  useTaskBridge();
 
   return (
     <div className="flex h-full">
       <Sidebar />
-      <main key={displayKey} className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-8">
+      <main key={`${workspace}|${displayKey}`} className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-8">
         {error ? (
-          <div role="alert" className="mb-5 flex items-center gap-3 rounded-lg border border-urg bg-urg-bg px-3 py-2 text-urg">
+          <div role="alert" className="mx-auto mb-6 flex w-full max-w-[1240px] items-center gap-3 rounded-[8px] bg-urg-bg px-4 py-2.5 text-urg">
             <span className="flex-1">{error}</span>
             <button
               type="button"

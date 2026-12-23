@@ -9,6 +9,20 @@ const memoryStore = (): KeyValueStore => {
 };
 
 describe('local repositories', () => {
+  it('keeps each workspace separate in the same store', async () => {
+    const store = memoryStore();
+    const office = createLocalRepositories(store, 'daybook.dev.v1');
+    const personal = createLocalRepositories(store, 'daybook.dev.personal.v1');
+    await office.tasks.create({ ...emptyDraft('2026-11-11'), title: 'Quarterly report' });
+    await personal.tasks.create({ ...emptyDraft('2026-11-11'), title: 'Buy groceries' });
+    await personal.settings.set('workingDays', '1,2,3,4,5,6,7');
+    expect((await office.tasks.listByDate('2026-11-11')).map((t) => t.title)).toEqual(['Quarterly report']);
+    expect((await personal.tasks.listByDate('2026-11-11')).map((t) => t.title)).toEqual(['Buy groceries']);
+    expect((await office.settings.getAll()).workingDays).toBeUndefined();
+    // Data saved before workspaces existed is the office workspace (the default key).
+    expect(await createLocalRepositories(store).tasks.listByDate('2026-11-11')).toHaveLength(1);
+  });
+
   it('persists tasks across repository instances', async () => {
     const store = memoryStore();
     const created = await createLocalRepositories(store).tasks.create({ ...emptyDraft('2026-11-11'), title: 'Write report' });

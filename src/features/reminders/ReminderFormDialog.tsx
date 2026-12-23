@@ -102,10 +102,10 @@ export function ReminderFormDialog() {
 
           <div className="grid grid-cols-2 gap-3">
             <Field label={editing ? 'Next due' : 'First due'}>
-              <Input type="date" value={draft.nextDueDate} onChange={(e) => change({ nextDueDate: e.target.value })} />
+              <Input type="date" className="font-mono tabular-nums" value={draft.nextDueDate} onChange={(e) => change({ nextDueDate: e.target.value })} />
             </Field>
             <Field label="Time">
-              <Input type="time" value={draft.dueTime ?? ''} onChange={(e) => change({ dueTime: e.target.value || null })} />
+              <Input type="time" className="font-mono tabular-nums" value={draft.dueTime ?? ''} onChange={(e) => change({ dueTime: e.target.value || null })} />
             </Field>
             <Field label="Repeat">
               <select
@@ -115,7 +115,7 @@ export function ReminderFormDialog() {
                   // A follow-up usually repeats until a reply comes in.
                   change({ repeatKind, untilReplied: repeatKind !== 'none' ? true : draft.untilReplied });
                 }}
-                className="h-9 rounded-lg border border-line bg-bg px-2 text-sm text-text"
+                className="h-9 cursor-pointer rounded-[7px] border border-line bg-bg px-2 text-sm text-text hover:border-line-strong"
               >
                 {REMINDER_REPEAT_KINDS.map((value) => (
                   <option key={value} value={value}>
@@ -128,6 +128,7 @@ export function ReminderFormDialog() {
               <Field label="Every how many days">
                 <Input
                   type="number"
+                  className="font-mono tabular-nums"
                   min={1}
                   max={365}
                   value={draft.repeatInterval}
@@ -138,12 +139,12 @@ export function ReminderFormDialog() {
           </div>
 
           {repeats ? (
-            <label className="flex items-center gap-2 text-sm">
+            <label className="-mt-1 flex cursor-pointer items-center gap-2.5 text-[14px]">
               <input
                 type="checkbox"
                 checked={draft.untilReplied}
                 onChange={(e) => change({ untilReplied: e.target.checked })}
-                className="h-4 w-4 accent-accent"
+                className="h-4 w-4 cursor-pointer accent-signal-ink"
               />
               Keep repeating until I mark “Got a reply”
             </label>
@@ -154,12 +155,12 @@ export function ReminderFormDialog() {
           </Field>
 
           {problems.length > 0 ? (
-            <p role="alert" className="m-0 rounded-lg bg-urg-bg px-3 py-2 text-[13px] text-urg">
+            <p role="alert" className="m-0 rounded-[7px] bg-urg-bg px-3 py-2 text-[13px] text-urg">
               {problems.join(' ')}
             </p>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button onClick={close}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add reminder'}

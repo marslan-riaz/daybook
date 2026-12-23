@@ -18,7 +18,7 @@ export function DurationInput({ label, value, onChange }: DurationInputProps) {
   const minutes = value % 60;
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-      <legend className="mb-1 p-0 text-xs font-medium text-muted">{label}</legend>
+      <legend className="mb-1.5 p-0 text-[13px] text-muted">{label}</legend>
       <div className="flex items-center gap-1.5">
         <Input
           type="number"

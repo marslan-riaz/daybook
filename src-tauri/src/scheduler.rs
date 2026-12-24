@@ -7,14 +7,15 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
 use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// Notification id of the planning reminder.
 pub const PLANNING_NOTIFICATION_ID: i32 = 1;
@@ -30,6 +31,9 @@ const CATCH_UP_HOURS: i64 = 3;
 /// Same for reminder alerts; a missed follow-up is still worth hearing about.
 const REMINDER_CATCH_UP_HOURS: i64 = 12;
 const TICK: Duration = Duration::from_secs(20);
+/// Cloud mode: asks the frontend to check its access and look for changes, once a minute.
+const CLOUD_CHECK_EVENT: &str = "cloud-check";
+const CLOUD_CHECK_TICKS: u64 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -149,6 +153,10 @@ pub struct Scheduler {
     path: PathBuf,
     state: Mutex<Persisted>,
     summary: Mutex<Option<DaySummary>>,
+    /// Cloud mode: reminder texts stay in memory only, and nothing fires before a signed-in app
+    /// has said what to announce in this run.
+    cloud: bool,
+    armed: AtomicBool,
     /// Notification id -> reminder id, for notifications shown while the app runs.
     shown: Mutex<HashMap<i32, String>>,
     next_id: Mutex<i32>,
@@ -225,14 +233,32 @@ fn due_alerts<'a>(state: &'a Persisted, now: NaiveDateTime) -> Vec<&'a ReminderA
         .collect()
 }
 
+fn read_state(path: &Path) -> Option<Persisted> {
+    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+}
+
 impl Scheduler {
     pub fn load(path: PathBuf) -> Self {
-        let state = fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Persisted>(&text).ok())
-            .unwrap_or_default();
+        let state = read_state(&path).unwrap_or_default();
+        Self::new(path, state, false)
+    }
+
+    /// Cloud mode keeps its own file, so neither mode's reminders reach the other. The first time,
+    /// it takes over the notification times chosen for local mode, and nothing else.
+    pub fn load_cloud(path: PathBuf, local: &Path) -> Self {
+        let mut state = read_state(&path).unwrap_or_else(|| Persisted {
+            planning: read_state(local).unwrap_or_default().planning,
+            ..Default::default()
+        });
+        state.alerts.clear();
+        Self::new(path, state, true)
+    }
+
+    fn new(path: PathBuf, state: Persisted, cloud: bool) -> Self {
         Self {
             path,
+            cloud,
+            armed: AtomicBool::new(!cloud),
             state: Mutex::new(state),
             summary: Mutex::new(None),
             shown: Mutex::new(HashMap::new()),
@@ -244,7 +270,12 @@ impl Scheduler {
         if let Some(dir) = self.path.parent() {
             let _ = fs::create_dir_all(dir);
         }
-        if let Ok(text) = serde_json::to_string_pretty(state) {
+        let mut value = serde_json::json!(state);
+        if self.cloud {
+            value["alerts"] = serde_json::json!([]);
+            value["workCalendar"] = serde_json::json!(WorkCalendar::default());
+        }
+        if let Ok(text) = serde_json::to_string_pretty(&value) {
             if let Err(error) = fs::write(&self.path, text) {
                 eprintln!("Nudge: could not save the notification schedule: {error}");
             }
@@ -293,6 +324,25 @@ impl Scheduler {
             state.alerts = alerts;
         }
         self.save(&state);
+        self.armed.store(true, Ordering::SeqCst);
+    }
+
+    /// Cloud mode, on sign-out or lost access: forgets every reminder, the day's numbers and the
+    /// leave dates, and stays silent until a signed-in app sends new ones. What already fired is
+    /// remembered, so getting access back does not announce it twice.
+    pub fn clear(&self) {
+        self.armed.store(false, Ordering::SeqCst);
+        let mut state = self.state.lock().unwrap();
+        state.alerts.clear();
+        state.work_calendar = WorkCalendar::default();
+        self.save(&state);
+        *self.summary.lock().unwrap() = None;
+        self.shown.lock().unwrap().clear();
+    }
+
+    /// How many reminder alerts are waiting or already announced.
+    pub fn alert_count(&self) -> usize {
+        self.state.lock().unwrap().alerts.len()
     }
 
     pub fn click_target(&self, notification_id: Option<i32>) -> ClickTarget {
@@ -315,6 +365,10 @@ impl Scheduler {
         let now = Local::now().naive_local();
         let today = now.date().format("%Y-%m-%d").to_string();
         let mut state = self.state.lock().unwrap();
+        // Checked under the lock, so nothing is announced once `clear` has returned.
+        if !self.armed.load(Ordering::SeqCst) {
+            return;
+        }
         let mut changed = false;
 
         if planning_due(&state.planning, &state.work_calendar, state.last_planning_date.as_deref(), now) {
@@ -362,9 +416,15 @@ impl Scheduler {
 
 /// Starts the background loop. It lives as long as the app.
 pub fn start<R: Runtime>(app: AppHandle<R>) {
-    thread::spawn(move || loop {
-        app.state::<Scheduler>().tick(&app);
-        thread::sleep(TICK);
+    thread::spawn(move || {
+        for tick in 0u64.. {
+            app.state::<Scheduler>().tick(&app);
+            thread::sleep(TICK);
+            // A hidden window's own timers may sleep; this reaches it, so lost access is noticed.
+            if tick % CLOUD_CHECK_TICKS == 0 && crate::mode::is_cloud(&app) {
+                let _ = app.emit(CLOUD_CHECK_EVENT, ());
+            }
+        }
     });
 }
 
@@ -474,6 +534,47 @@ mod tests {
         // Switched off: notifications on days off too.
         calendar.quiet_on_days_off = false;
         assert!(planning_due(&PlanningConfig::default(), &calendar, None, saturday));
+    }
+
+    #[test]
+    fn cloud_reminders_stay_off_the_disk_and_are_forgotten_on_sign_out() {
+        let dir = std::env::temp_dir().join(format!("nudge-scheduler-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (local, cloud) = (dir.join("scheduler.json"), dir.join("cloud-scheduler.json"));
+        let mine = Scheduler::load(local.clone());
+        mine.set_planning(PlanningConfig { time: "07:15".into(), ..Default::default() }).unwrap();
+        mine.set_alerts(vec![alert("local", "2026-11-11", None)]);
+        let local_before = fs::read_to_string(&local).unwrap();
+
+        let scheduler = Scheduler::load_cloud(cloud.clone(), &local);
+        assert_eq!(scheduler.planning().time, "07:15");
+        assert_eq!(scheduler.alert_count(), 0);
+        assert!(!scheduler.armed.load(Ordering::SeqCst), "silent until signed in");
+
+        scheduler.set_alerts(vec![alert("a", "2026-11-11", None)]);
+        scheduler.state.lock().unwrap().fired.push("a".into());
+        scheduler.set_summary(DaySummary { date: "2026-11-11".into(), pending: 3, overdue: 1 });
+        scheduler.set_work_calendar(WorkCalendar {
+            leaves: vec![LeaveRange { start_date: "2026-11-20".into(), end_date: "2026-11-21".into() }],
+            ..Default::default()
+        });
+        assert!(scheduler.armed.load(Ordering::SeqCst));
+        let saved = fs::read_to_string(&cloud).unwrap();
+        assert!(!saved.contains("Design review") && !saved.contains("2026-11-20"), "{saved}");
+
+        scheduler.clear();
+        assert_eq!(scheduler.alert_count(), 0);
+        assert!(scheduler.summary.lock().unwrap().is_none());
+        assert!(scheduler.state.lock().unwrap().work_calendar.leaves.is_empty());
+        assert!(!scheduler.armed.load(Ordering::SeqCst));
+        // Access is back: the alert announced before is not announced again.
+        scheduler.set_alerts(vec![alert("a", "2026-11-11", None)]);
+        assert!(due_alerts(&scheduler.state.lock().unwrap(), at(9, 30)).is_empty());
+
+        // A restart starts silent, and local mode's file was never touched.
+        assert_eq!(Scheduler::load_cloud(cloud, &local).alert_count(), 0);
+        assert_eq!(fs::read_to_string(&local).unwrap(), local_before);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

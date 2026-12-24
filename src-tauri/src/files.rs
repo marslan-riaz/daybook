@@ -58,6 +58,7 @@ pub async fn open_text_file<R: Runtime>(
 /// replaces it. Returns the file path.
 #[tauri::command]
 pub fn write_safety_backup<R: Runtime>(app: AppHandle<R>, contents: String) -> Result<String, String> {
+    crate::mode::require_local(&app)?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = format!("before-restore-{}.json", Local::now().format("%Y-%m-%d-%H%M%S"));

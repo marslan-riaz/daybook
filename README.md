@@ -2,7 +2,7 @@
 
 A local-first daily planner and task manager for macOS. Plan the day, run the week on a board, move unfinished work forward, log hours per task, handle recurring work, and get reminded about follow-ups until someone replies.
 
-Built with Tauri 2, React, TypeScript, Vite, Tailwind CSS v4, Zustand and SQLite. Everything is stored on your Mac: there is no account, no server and no telemetry.
+Built with Tauri 2, React, TypeScript, Vite, Tailwind CSS v4, Zustand and SQLite. By default everything is stored on your Mac: there is no account, no server and no telemetry. You can instead choose [cloud mode](docs/MAC_CLOUD.md) in Settings.
 
 **Status:** usable day to day. Packaging, signing and a broader test pass are still to do (see [Roadmap](#roadmap)).
 
@@ -224,7 +224,7 @@ Each open ticket in the Agents space has two run actions in its details:
 └── scheduler.json      notification schedule
 ```
 
-Nothing leaves your Mac unless you export or back it up yourself.
+In local mode nothing leaves your Mac unless you export or back it up yourself.
 
 ## Architecture
 
@@ -277,7 +277,7 @@ Migrations are SQL files in `src-tauri/migrations/`, registered in `migrations()
 
 ## Hosted web app
 
-The hosted build (`npm run web:build`) is the same app as on the Mac (`App.tsx`, screens, stores, domain rules) with Supabase as its storage (`src/data/repositories/supabase.ts`). The Mac app keeps its own local SQLite files; nothing syncs or imports between the two. What is verified, blocked or not yet built is listed in [docs/WEB_PARITY.md](docs/WEB_PARITY.md).
+The hosted build (`npm run web:build`) is the same app as on the Mac (`App.tsx`, screens, stores, domain rules) with Supabase as its storage (`src/data/repositories/supabase.ts`). The Mac app uses its own local SQLite files unless you switch it to cloud mode, where it signs in and uses the same tasks as the web app ([docs/MAC_CLOUD.md](docs/MAC_CLOUD.md)). Nothing is copied or imported between the two. What is verified, blocked or not yet built is listed in [docs/WEB_PARITY.md](docs/WEB_PARITY.md).
 
 - **Access:** Postgres decides which spaces (Office, Personal, Agents) an account can read and write. The owner has all of them and grants or revokes any number per account in Settings → People and access.
 - **Storage:** tasks are never kept in the browser. Before sign-in, or without a grant, `getRepositoriesFor` refuses to open anything.

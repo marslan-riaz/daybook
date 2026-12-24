@@ -1,8 +1,8 @@
 # Web parity with the Mac app
 
-The hosted web app runs the same `App.tsx`, screens, stores and domain rules as the Mac app. Only the storage differs: `src/data/repositories/supabase.ts` instead of `sqlite.ts`.
+The hosted web app runs the same `App.tsx`, screens, stores and domain rules as the Mac app. Only the storage differs: `src/data/repositories/supabase.ts` instead of `sqlite.ts`. The Mac app can use that storage too: see [MAC_CLOUD.md](MAC_CLOUD.md).
 
-**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 62 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 80 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
+**Verified** means exercised against a real local Postgres 17 and PostgREST with synthetic accounts (`npm run test:cloud`, 63 tests) or by clicking through the hosted build in Chrome (`npm run test:hosted`, 80 checks). **Built, not separately checked** means it is the shared Mac code on the new storage, without its own hosted check. Nothing has been run against a real Supabase project.
 
 ## Screens and features
 

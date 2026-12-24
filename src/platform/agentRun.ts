@@ -1,5 +1,5 @@
 import type { ClaudePreflight, ClaudeRunOutcome } from '@/domain/claudeRun';
-import { isTauri } from './runtime';
+import { isMacLocal } from './runtime';
 
 /**
  * Launching Claude needs the desktop shell (src-tauri/src/agent_run.rs). The store depends on
@@ -30,9 +30,9 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
 const desktopOnly = () => Promise.reject(new Error('Running Claude works in the desktop app only.'));
 
 export const desktopLauncher: AgentLauncher = {
-  available: isTauri,
-  claudePath: () => (isTauri ? invoke<string | null>('agent_run_claude_path') : Promise.resolve(null)),
-  pickFolder: () => (isTauri ? invoke<string | null>('pick_folder') : desktopOnly()),
-  preflight: (selected, configured) => (isTauri ? invoke<ClaudePreflight>('agent_run_preflight', { selected, configured }) : desktopOnly()),
-  runOnce: (request) => (isTauri ? invoke<ClaudeRunOutcome>('agent_run_claude_once', request) : desktopOnly()),
+  available: isMacLocal,
+  claudePath: () => (isMacLocal ? invoke<string | null>('agent_run_claude_path') : Promise.resolve(null)),
+  pickFolder: () => (isMacLocal ? invoke<string | null>('pick_folder') : desktopOnly()),
+  preflight: (selected, configured) => (isMacLocal ? invoke<ClaudePreflight>('agent_run_preflight', { selected, configured }) : desktopOnly()),
+  runOnce: (request) => (isMacLocal ? invoke<ClaudeRunOutcome>('agent_run_claude_once', request) : desktopOnly()),
 };

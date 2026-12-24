@@ -29,7 +29,7 @@ export const ACCOUNTS = {
 export const PASSWORD = 'synthetic';
 
 /** `pilotOnly` stops where the pilot release is: its migration applied, no owner named. */
-export async function startStack({ pilotOnly = false } = {}) {
+export async function startStack({ pilotOnly = false, port = 0 } = {}) {
   await setup();
   const dir = join(cache, `run-${process.pid}-${randomUUID().slice(0, 8)}`);
   mkdirSync(dir, { recursive: true });
@@ -97,6 +97,7 @@ export async function startStack({ pilotOnly = false } = {}) {
     try {
       if (req.method === 'OPTIONS') return send(204);
       const url = new URL(req.url, 'http://x');
+      if (control.authDown && url.pathname.startsWith('/auth/')) return req.socket.destroy();
       if (url.pathname === '/auth/v1/token') {
         const input = JSON.parse(body);
         const user = Object.values(ACCOUNTS).find((a) => url.searchParams.get('grant_type') === 'refresh_token' ? a.id === input.refresh_token : a.email === input.email && input.password === PASSWORD);
@@ -104,7 +105,7 @@ export async function startStack({ pilotOnly = false } = {}) {
       }
       if (url.pathname === '/auth/v1/logout') return send(204);
       if (!url.pathname.startsWith('/rest/v1/')) return send(404, {});
-      const info = { method: req.method, path: url.pathname.slice(9), search: decodeURIComponent(url.search), body: body.toString(), signedIn: /^Bearer .+\..+\..+$/.test(req.headers.authorization ?? '') };
+      const info = { method: req.method, path: url.pathname.slice(9), search: decodeURIComponent(url.search), body: body.toString(), origin: req.headers.origin ?? '', signedIn: /^Bearer .+\..+\..+$/.test(req.headers.authorization ?? '') };
       control.requests.push(info);
       const action = await control.hook?.(info);
       if (action === 'drop') return req.socket.destroy();
@@ -124,7 +125,7 @@ export async function startStack({ pilotOnly = false } = {}) {
       send(500, { message: String(error) });
     }
   });
-  await new Promise((r) => gateway.listen(0, '127.0.0.1', r));
+  await new Promise((r) => gateway.listen(port, '127.0.0.1', r));
 
   return {
     url: `http://127.0.0.1:${gateway.address().port}`, key: 'sb_publishable_synthetic', db, control,

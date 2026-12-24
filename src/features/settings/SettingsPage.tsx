@@ -6,6 +6,7 @@ import { isHosted } from '@/platform/runtime';
 import { AccessSettings } from './AccessSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { ClaudeRunSettings } from './ClaudeRunSettings';
+import { StorageSettings } from './StorageSettings';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { WorkCalendarSettings } from './WorkCalendarSettings';
 import { DataSettings } from './DataSettings';
@@ -67,6 +68,8 @@ export function SettingsPage() {
       {workspace === 'agents' && !isHosted ? <ClaudeRunSettings /> : null}
 
       <ReminderTypesSettings />
+
+      <StorageSettings />
 
       <DataSettings />
 

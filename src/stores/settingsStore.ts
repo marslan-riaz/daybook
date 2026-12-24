@@ -40,7 +40,8 @@ interface SettingsState {
   workingDays: number[];
   /** Pause notifications on days off and leave. */
   quietOnDaysOff: boolean;
-  load: () => Promise<void>;
+  /** False when the settings could not be read. */
+  load: () => Promise<boolean>;
   setTheme: (theme: ThemeSetting) => Promise<void>;
   setDisplayName: (name: string) => Promise<void>;
   setDefaultTaskMinutes: (minutes: number) => Promise<void>;
@@ -107,7 +108,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       const id = getActiveWorkspace();
       const all = await readSettings(id);
       // Ignore the answer if the workspace changed while this was loading.
-      if (getActiveWorkspace() !== id) return;
+      if (getActiveWorkspace() !== id) return false;
       const workspace = workspaceInfo(id);
       const minutes = Number(all.defaultTaskMinutes);
       const display = {
@@ -127,9 +128,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         billingRepoPath: all.billingRepoPath ?? '',
         claudeTimeoutMinutes: clampTimeout(Number(all.claudeTimeoutMinutes)),
       });
+      return true;
     } catch (error) {
       console.error('Could not load settings', error);
       set({ loaded: true, error: `Your settings could not be loaded: ${error instanceof Error ? error.message : String(error)}` });
+      return false;
     }
   },
 

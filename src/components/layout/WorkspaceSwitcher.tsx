@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { isHosted } from '@/platform/runtime';
+import { isHosted, isTauri } from '@/platform/runtime';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { WORKSPACE_ICONS, workspaceTile, workspaceTray } from './SidebarView';
 
@@ -22,7 +22,7 @@ export function WorkspaceSwitcher({ onSwitch }: { onSwitch?: () => void }) {
             role="radio"
             aria-checked={selected}
             disabled={switching}
-            title={isHosted ? label : `${label} (⌘${index + 1})`}
+            title={isHosted && !isTauri ? label : `${label} (⌘${index + 1})`}
             onClick={() => {
               void switchTo(id);
               onSwitch?.();

@@ -196,19 +196,33 @@ fn error_response(request_id: &str, code: &str, message: &str) -> String {
     .to_string()
 }
 
+/// In cloud mode a well-formed request is answered here and never reaches the app.
+fn refused(item: Scanned) -> Scanned {
+    match item {
+        Scanned::Ready(InboxRequest { request_id, .. }) => Scanned::Rejected {
+            request_id,
+            code: "cloud_mode",
+            message: "Nudge is using the cloud on this Mac, so the local task bridge is off.".into(),
+        },
+        other => other,
+    }
+}
+
 pub struct Bridge {
     paths: Paths,
     /// Request id -> when it was last handed to the frontend.
     delivered: Mutex<HashMap<String, Instant>>,
+    /// Cloud mode: a local tool has no cloud account, so every request is answered with an error.
+    refuse: bool,
 }
 
 impl Bridge {
-    pub fn new(root: &Path) -> Self {
+    pub fn new(root: &Path, refuse: bool) -> Self {
         let paths = Paths::new(root);
         if let Err(error) = paths.create() {
             eprintln!("Task bridge: could not create {}: {error}", root.display());
         }
-        Self { paths, delivered: Mutex::new(HashMap::new()) }
+        Self { paths, delivered: Mutex::new(HashMap::new()), refuse }
     }
 
     /// The frontend just started listening: hand over everything waiting on the next poll.
@@ -226,6 +240,7 @@ impl Bridge {
         let mut delivered = self.delivered.lock().unwrap();
         let mut waiting = Vec::new();
         for item in scan(&self.paths, SystemTime::now()) {
+            let item = if self.refuse { refused(item) } else { item };
             match item {
                 Scanned::Ready(request) => {
                     waiting.push(request.request_id.clone());
@@ -264,6 +279,13 @@ mod tests {
     use super::*;
 
     const ID: &str = "0b6f1e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
+
+    #[test]
+    fn cloud_mode_refuses_well_formed_requests() {
+        let ready = Scanned::Ready(InboxRequest { request_id: ID.into(), body: "{}".into() });
+        assert!(matches!(refused(ready), Scanned::Rejected { code: "cloud_mode", .. }));
+        assert_eq!(refused(Scanned::BadName("x.json".into())), Scanned::BadName("x.json".into()));
+    }
 
     fn temp_paths(name: &str) -> (PathBuf, Paths) {
         let root = std::env::temp_dir().join(format!("daybook-bridge-test-{name}-{}", std::process::id()));

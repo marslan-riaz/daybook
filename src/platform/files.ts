@@ -1,4 +1,4 @@
-import { isTauri } from './runtime';
+import { isMacLocal, isTauri } from './runtime';
 
 /**
  * Image attachment storage. All platform-specific file handling lives here;
@@ -19,7 +19,7 @@ const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp'];
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 export async function pickImages(): Promise<PickedImage[]> {
-  if (isTauri) {
+  if (isMacLocal) {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
       multiple: true,
@@ -60,7 +60,7 @@ function pickImagesInBrowser(): Promise<PickedImage[]> {
 
 /** Stores a picked image for a task and returns the value to save as `storedPath`. */
 export async function saveAttachmentFile(taskId: string, image: PickedImage): Promise<string> {
-  if (!isTauri) return image.source;
+  if (!isMacLocal) return image.source;
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<string>('save_attachment', {
     taskId,
@@ -70,14 +70,14 @@ export async function saveAttachmentFile(taskId: string, image: PickedImage): Pr
 }
 
 export async function deleteAttachmentFile(storedPath: string): Promise<void> {
-  if (!isTauri) return;
+  if (!isMacLocal) return;
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('delete_attachment', { storedPath });
 }
 
 /** Turns a `storedPath` into a URL an <img> can load. */
 export async function attachmentUrl(storedPath: string): Promise<string> {
-  if (!isTauri) return storedPath;
+  if (!isMacLocal) return storedPath;
   const [{ convertFileSrc }, { appDataDir, join }] = await Promise.all([
     import('@tauri-apps/api/core'),
     import('@tauri-apps/api/path'),
@@ -135,15 +135,18 @@ export async function openTextFile(filter: { name: string; extensions: string[] 
   });
 }
 
-/** Keeps a copy of the data before a restore: in `<app data>/backups/` on the desktop, a download in a browser. Returns where. */
+/** Keeps a copy of the data before a restore: in `<app data>/backups/` on the desktop, a file the user
+ * saves in a browser or in cloud mode, where the Mac keeps no copy of cloud data by itself. Returns where. */
 export async function writeSafetyBackup(contents: string): Promise<string | null> {
-  if (!isTauri) {
+  if (!isMacLocal) {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '');
-    return saveFile(`Nudge before restore ${stamp}.json`, new TextEncoder().encode(contents), {
+    const saved = await saveFile(`Nudge before restore ${stamp}.json`, new TextEncoder().encode(contents), {
       name: 'Nudge backup',
       extensions: ['json'],
       mime: 'application/json',
     });
+    if (saved === null) throw new Error('Restore cancelled: the copy of your current data was not saved. Nothing was changed.');
+    return saved;
   }
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<string>('write_safety_backup', { contents });

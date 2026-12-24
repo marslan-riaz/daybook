@@ -7,9 +7,12 @@ import { PageError, Sheet } from '@/components/ui/page';
 import { connectHosted } from '@/data';
 import { configureCloud, listIdentities, readAccess, setAccess } from '@/data/hosted';
 import { createSupabaseRepositories, userPreferences } from '@/data/repositories/supabase';
+import { StorageSwitch } from '@/features/settings/StorageSettings';
+import { allowCloudNotifications, clearCloudNotifications, onCloudCheck } from '@/platform/background';
+import { isMacCloud } from '@/platform/runtime';
 import { useAccountStore } from '@/stores/accountStore';
 
-const client = configureCloud(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const client = configureCloud();
 
 // Not imported here: the app's stores read the open workspace when they load (see HostedApp).
 const HostedApp = lazy(() => import('./HostedApp'));
@@ -41,6 +44,12 @@ function Narrow({ children }: { children: ReactNode }) {
             <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs font-normal text-muted">Private workspace</span>
           </div>
           {children}
+          {isMacCloud ? (
+            <div className="mt-4 flex flex-col items-start gap-3 border-t border-line pt-4 text-[13px] text-muted">
+              <span>Nudge is set to use the cloud on this Mac. The tasks kept on this Mac are separate and unchanged.</span>
+              <StorageSwitch to="local" />
+            </div>
+          ) : null}
         </div>
       </main>
     </div>
@@ -106,6 +115,10 @@ function Login({ supabase }: { supabase: SupabaseClient }) {
   );
 }
 
+/** Mac: nothing of the account may keep notifying once it is signed out or has no spaces. */
+const stopNotifications = () =>
+  clearCloudNotifications({ pause: true }).catch((error) => console.error('Could not clear notifications', error));
+
 type Access = 'checking' | 'open' | 'none' | 'error';
 
 /** Finds out which spaces the account may open, connects them, then loads the app. */
@@ -119,7 +132,10 @@ function AccessGate({ supabase, user, signOut }: { supabase: SupabaseClient; use
     (async () => {
       const { isOwner, workspaces } = await readAccess(supabase);
       if (!current) return;
-      if (workspaces.length === 0) return setAccessState('none');
+      if (workspaces.length === 0) {
+        await stopNotifications();
+        return current ? setAccessState('none') : undefined;
+      }
       const preferences = userPreferences(supabase, id);
       const { activeWorkspace } = await preferences.getAll();
       if (!current) return;
@@ -136,6 +152,7 @@ function AccessGate({ supabase, user, signOut }: { supabase: SupabaseClient; use
           setAccess: (userId, workspace, granted) => setAccess(supabase, userId, workspace, granted),
         },
       });
+      allowCloudNotifications();
       setAccessState('open');
     })().catch(() => current && setAccessState('error'));
     return () => {
@@ -143,6 +160,20 @@ function AccessGate({ supabase, user, signOut }: { supabase: SupabaseClient; use
     };
     // `signOut` is recreated on every render but always does the same.
   }, [supabase, id, email, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Offline at launch, for example when the Mac starts Nudge before it has a network: keep trying.
+  useEffect(() => {
+    if (access !== 'error') return;
+    const retry = () => setAttempt((n) => n + 1);
+    const timer = window.setInterval(retry, 15_000);
+    window.addEventListener('online', retry);
+    const stopListening = onCloudCheck(retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+      stopListening();
+    };
+  }, [access]);
 
   if (access === 'open') {
     return (
@@ -199,7 +230,8 @@ export default function PersonalCloud() {
     const { data } = client.auth.onAuthStateChange((_event, value) => {
       // Signed out or changed account, here or in another tab: start over, so nothing of the
       // previous account stays in memory.
-      if (signedInAs && value?.user.id !== signedInAs) return window.location.reload();
+      if (signedInAs && value?.user.id !== signedInAs) return void stopNotifications().then(() => window.location.reload());
+      if (!value) void stopNotifications();
       signedInAs = value?.user.id ?? null;
       setSession(value);
     });
@@ -211,6 +243,8 @@ export default function PersonalCloud() {
     setSigningOut(true);
     setSignOutError(false);
     try {
+      // First, so they stop even if the server cannot be reached.
+      await stopNotifications();
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) setSignOutError(true);
       else window.location.reload();

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { getRepositoriesFor } from '@/data';
+import { availableWorkspaces, getRepositoriesFor } from '@/data';
 import { shiftDateKey, todayKey } from '@/domain/time';
 import { reminderAlerts } from '@/domain/reminders';
-import { PRIMARY_WORKSPACE, WORKSPACES } from '@/domain/workspaces';
+import { PRIMARY_WORKSPACE, type WorkspaceId } from '@/domain/workspaces';
 import { backgroundAvailable, onFocusReminder, onNavigateRequest, setReminderAlerts, setWorkCalendar, updateDaySummary } from '@/platform/background';
 import { useLeaveStore, useWorkCalendar } from '@/stores/leaveStore';
 import { readSettings, useSettingsStore, workCalendarSettings } from '@/stores/settingsStore';
@@ -12,6 +12,12 @@ import { useUiStore, type Route } from '@/stores/uiStore';
 import { revealReminder, useWorkspaceStore } from '@/stores/workspaceStore';
 
 const ROUTES: Route[] = ['dashboard', 'daily', 'weekly', 'import', 'calendar', 'reminders', 'completed', 'settings'];
+
+/** Whose days off keep the planning reminder quiet: Office, or without access to it the first space there is. */
+function calendarWorkspace(): WorkspaceId {
+  const spaces = availableWorkspaces();
+  return spaces.find((w) => w.id === PRIMARY_WORKSPACE)?.id ?? spaces[0]?.id ?? PRIMARY_WORKSPACE;
+}
 
 /**
  * Keeps the desktop shell in step with the app:
@@ -39,7 +45,7 @@ export function useBackgroundSync() {
         // The planning notification counts the day across every workspace.
         const today = todayKey();
         const counts = await Promise.all(
-          WORKSPACES.map(async ({ id }) => {
+          availableWorkspaces().map(async ({ id }) => {
             const { tasks } = await getRepositoriesFor(id);
             const [todayTasks, overdue] = await Promise.all([tasks.listByDate(today), tasks.listOverdue(today)]);
             return { pending: todayTasks.filter((t) => t.status === 'pending').length, overdue: overdue.length };
@@ -70,7 +76,7 @@ export function useBackgroundSync() {
     (async () => {
       const today = todayKey();
       const perWorkspace = await Promise.all(
-        WORKSPACES.map(async ({ id, label }) => {
+        availableWorkspaces().map(async ({ id, label }) => {
           const repos = await getRepositoriesFor(id);
           const [list, types, leaves, settings] = await Promise.all([
             repos.reminders.list(),
@@ -83,7 +89,7 @@ export function useBackgroundSync() {
             ...alert,
             body: `${label}: ${alert.body}`,
             // The scheduler's own day-off check uses the primary workspace's calendar.
-            anyDay: id !== PRIMARY_WORKSPACE,
+            anyDay: id !== calendarWorkspace(),
           }));
         }),
       );
@@ -109,11 +115,12 @@ export function useBackgroundSync() {
   useEffect(() => {
     if (!backgroundAvailable || !settingsLoaded || !leavesLoaded) return;
     (async () => {
+      const primary = calendarWorkspace();
       const [settings, leaves] = await Promise.all([
-        readSettings(PRIMARY_WORKSPACE),
-        getRepositoriesFor(PRIMARY_WORKSPACE).then((r) => r.leaves.list()),
+        readSettings(primary),
+        getRepositoriesFor(primary).then((r) => r.leaves.list()),
       ]);
-      const { workingDays, quietOnDaysOff: quiet } = workCalendarSettings(PRIMARY_WORKSPACE, settings);
+      const { workingDays, quietOnDaysOff: quiet } = workCalendarSettings(primary, settings);
       await setWorkCalendar({
         quietOnDaysOff: quiet,
         workingDays,

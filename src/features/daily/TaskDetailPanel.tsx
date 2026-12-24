@@ -6,7 +6,7 @@ import { SourceTag } from '@/components/SourceTag';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { mergeEdits } from '@/domain/merge';
-import { isHosted } from '@/platform/runtime';
+import { isHosted, isMacCloud } from '@/platform/runtime';
 import { changedTemplateFields } from '@/domain/recurrence';
 import { draftFromTask, normalizeDraft, validateDraft } from '@/domain/tasks';
 import { elapsedSeconds, formatClock } from '@/domain/time';
@@ -224,7 +224,9 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       {workspace === COMMENTS_WORKSPACE && !isHosted ? <BuildTestPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE && isHosted ? (
         <p className="m-0 border-t border-line pt-4 text-[13px] text-muted">
-          Run Claude once and Build and test work only in the Mac app, because they use folders and tools on that Mac.
+          {isMacCloud
+            ? 'Run Claude once and Build and test are off while Nudge uses the cloud: they use folders and tools on this Mac, outside the cloud’s access rules.'
+            : 'Run Claude once and Build and test work only in the Mac app, because they use folders and tools on that Mac.'}
         </p>
       ) : null}
       {workspace === COMMENTS_WORKSPACE ? <TaskComments taskId={task.id} /> : null}

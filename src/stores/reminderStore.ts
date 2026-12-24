@@ -14,7 +14,8 @@ interface ReminderState {
   /** Bumped after every change so other views know to reload. */
   version: number;
 
-  load: () => Promise<void>;
+  /** False when the latest data could not be shown. */
+  load: () => Promise<boolean>;
   clearError: () => void;
   addReminder: (draft: ReminderDraft) => Promise<Reminder | null>;
   /** Adds several at once; all are validated before any is saved. Returns how many were added. */
@@ -94,9 +95,12 @@ export const useReminderStore = create<ReminderState>((set, get) => {
       try {
         const { reminders, reminderTypes } = await getRepositories();
         const [list, types] = await Promise.all([reminders.list(), reminderTypes.list()]);
-        if (current()) set({ reminders: list, types, loaded: true });
+        if (!current()) return false;
+        set({ reminders: list, types, loaded: true });
+        return true;
       } catch (error) {
         if (current()) set({ error: message(error) });
+        return false;
       }
     },
 

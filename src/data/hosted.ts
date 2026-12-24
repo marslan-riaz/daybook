@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isWorkspaceId, type WorkspaceId } from '@/domain/workspaces';
-import { readPilotConfig } from '@/platform/cloudConfig';
+import { cloudSettings } from '@/platform/cloudSettings';
 import { run } from './repositories/supabase';
 
 /** The hosted app's Supabase connection: sign-in client, what the account may open, and who has access. */
@@ -17,8 +17,8 @@ export const connectSupabase = (url: string, key: string): SupabaseClient =>
   createClient(url, key, { auth: { detectSessionInUrl: false }, global: { fetch: fetchWithTimeout } });
 
 /** Null when the public settings are missing or invalid; the app then stops with a setup error. */
-export function configureCloud(url: string | undefined, key: string | undefined): SupabaseClient | null {
-  const config = readPilotConfig(url, key);
+export function configureCloud(): SupabaseClient | null {
+  const config = cloudSettings();
   return config && connectSupabase(config.url, config.key);
 }
 

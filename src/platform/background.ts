@@ -1,4 +1,4 @@
-import { isTauri } from './runtime';
+import { isMacCloud, isTauri } from './runtime';
 
 /**
  * Desktop-only background features: the daily planning notification (scheduled in
@@ -9,6 +9,26 @@ import { isTauri } from './runtime';
  */
 
 export const backgroundAvailable = isTauri;
+
+/**
+ * Cloud mode: what the account may see reaches the Mac's notifications only between
+ * `allowCloudNotifications` (signed in with access) and `clearCloudNotifications`.
+ */
+let paused = isMacCloud;
+
+export function allowCloudNotifications(): void {
+  paused = false;
+}
+
+/**
+ * Forgets every cloud reminder and count on the native side and in Notification Center. With
+ * `pause` nothing new is accepted until access is confirmed again, even from work still under way.
+ */
+export async function clearCloudNotifications({ pause }: { pause: boolean }): Promise<void> {
+  if (!isMacCloud) return;
+  if (pause) paused = true;
+  await invoke('clear_cloud_notifications');
+}
 
 /** Notification preferences, kept by the Rust scheduler. */
 export interface PlanningReminder {
@@ -46,7 +66,7 @@ export async function setPlanningReminder(config: PlanningReminder): Promise<voi
 
 /** Today's numbers for the planning notification text. */
 export async function updateDaySummary(summary: { date: string; pending: number; overdue: number }): Promise<void> {
-  if (!isTauri) return;
+  if (!isTauri || paused) return;
   await invoke('update_day_summary', { summary });
 }
 
@@ -63,7 +83,7 @@ export async function setReminderAlerts(
     anyDay?: boolean;
   }[],
 ): Promise<void> {
-  if (!isTauri) return;
+  if (!isTauri || paused) return;
   await invoke('set_reminder_alerts', { alerts });
 }
 
@@ -73,7 +93,7 @@ export async function setWorkCalendar(calendar: {
   workingDays: number[];
   leaves: { startDate: string; endDate: string }[];
 }): Promise<void> {
-  if (!isTauri) return;
+  if (!isTauri || paused) return;
   await invoke('set_work_calendar', { calendar });
 }
 
@@ -113,3 +133,6 @@ export const onNavigateRequest = (handler: (route: string) => void) => listenTo(
 
 /** Calls `handler` with a reminder id when its notification is clicked. */
 export const onFocusReminder = (handler: (reminderId: string) => void) => listenTo('focus-reminder', handler);
+
+/** Cloud mode: the native side asks, once a minute and also while the window is hidden, to check access and changes. */
+export const onCloudCheck = (handler: () => void) => (isMacCloud ? listenTo('cloud-check', handler) : () => {});

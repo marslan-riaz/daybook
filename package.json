@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:cloud": "node scripts/cloud-test/setup.mjs && vitest run --config vitest.cloud.config.ts",
     "test:hosted": "node scripts/cloud-test/setup.mjs && node scripts/cloud-test/browser.mjs",
+    "test:native": "node scripts/cloud-test/setup.mjs && node scripts/cloud-test/native.mjs",
+    "native-test:frontend": "vite build --mode native-test --outDir node_modules/.cache/native-test/dist --emptyOutDir --logLevel error",
     "tauri": "tauri",
     "web:build": "tsc --noEmit && vite build --mode personal-cloud",
     "web:prebuild": "node scripts/build-vercel-prebuilt.mjs"

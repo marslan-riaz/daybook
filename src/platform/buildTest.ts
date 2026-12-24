@@ -1,5 +1,5 @@
 import type { AccountStatus, BuildSnapshot, TestObservation } from '@/domain/buildTest';
-import { isTauri } from './runtime';
+import { isMacLocal } from './runtime';
 
 /**
  * The builder and the tester are separate, replaceable roles. The desktop app uses Claude to
@@ -45,15 +45,15 @@ const desktopOnly = () => Promise.reject(new Error('Build and test works in the 
 export const claudeBuilder: BuilderAgent = {
   id: 'claude',
   label: 'Claude',
-  build: (input) => (isTauri ? invoke<BuildSnapshot>('agent_build', { ...input }) : desktopOnly()),
+  build: (input) => (isMacLocal ? invoke<BuildSnapshot>('agent_build', { ...input }) : desktopOnly()),
 };
 
 export const codexTester: TesterAgent = {
   id: 'codex',
   label: 'Codex',
-  test: (input) => (isTauri ? invoke<TestObservation>('agent_test', { ...input }) : desktopOnly()),
+  test: (input) => (isMacLocal ? invoke<TestObservation>('agent_test', { ...input }) : desktopOnly()),
 };
 
 export const desktopAccounts: AccountChecker = {
-  check: () => (isTauri ? invoke<AccountStatus[]>('agent_account_status') : desktopOnly()),
+  check: () => (isMacLocal ? invoke<AccountStatus[]>('agent_account_status') : desktopOnly()),
 };

@@ -47,7 +47,8 @@ interface TaskState {
   version: number;
 
   setDate: (date: DateKey) => Promise<void>;
-  refresh: () => Promise<void>;
+  /** False when the latest data could not be shown (offline, or overtaken by a newer refresh). */
+  refresh: () => Promise<boolean>;
   select: (id: string | null) => void;
   clearError: () => void;
 
@@ -180,9 +181,12 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const today = todayKey();
         await ensureOccurrences(repos, date < today ? today : date, date < today ? today : date);
         const [dayTasks, overdue] = await Promise.all([tasks.listByDate(date), listOverdue(repos, todayKey())]);
-        if (current() && get().selectedDate === date) set({ tasks: dayTasks, overdue, loading: false });
+        if (!current() || get().selectedDate !== date) return false;
+        set({ tasks: dayTasks, overdue, loading: false });
+        return true;
       } catch (error) {
         if (current()) set({ loading: false, error: message(error) });
+        return false;
       }
     },
 

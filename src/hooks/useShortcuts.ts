@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { isHosted } from '@/platform/runtime';
+import { isHosted, isTauri } from '@/platform/runtime';
 import { useUiStore } from '@/stores/uiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 /**
  * ⌘K (Ctrl+K elsewhere) opens search; ⌘1 / ⌘2 / ⌘3 switch workspace. Browsers keep ⌘1–9 for
- * their own tabs, so the hosted app does not offer those.
+ * their own tabs, so the web app does not offer those.
  */
 export function useShortcuts() {
   useEffect(() => {
@@ -16,7 +16,7 @@ export function useShortcuts() {
         useUiStore.getState().setSearchOpen(true);
         return;
       }
-      if (isHosted || event.altKey || event.shiftKey) return;
+      if ((isHosted && !isTauri) || event.altKey || event.shiftKey) return;
       const { available, switchTo } = useWorkspaceStore.getState();
       const target = available[Number(event.key) - 1];
       if (!target) return;

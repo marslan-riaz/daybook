@@ -13,6 +13,9 @@ pub type OnClick = Box<dyn Fn(Option<i32>) + Send + Sync + 'static>;
 
 /// Sets up click handling and asks for permission. Call once at startup.
 pub fn init<R: Runtime>(app: &AppHandle<R>, on_click: OnClick) -> Result<(), String> {
+    if is_test_build(app) {
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     if macos::available() {
         macos::init(on_click);
@@ -27,8 +30,30 @@ pub fn init<R: Runtime>(app: &AppHandle<R>, on_click: OnClick) -> Result<(), Str
         .map_err(|e| e.to_string())
 }
 
+/// The isolated build of scripts/cloud-test/native.mjs. It prints notifications instead of showing
+/// them, so testing neither asks for permission nor interrupts the user.
+pub fn is_test_build<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.config().identifier.ends_with(".cloudtest")
+}
+
+/// Takes everything Nudge has shown out of Notification Center.
+pub fn remove_all<R: Runtime>(app: &AppHandle<R>) {
+    if is_test_build(app) {
+        println!("notifications removed");
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    if macos::available() {
+        macos::remove_all();
+    }
+}
+
 /// Shows a notification now.
 pub fn show<R: Runtime>(app: &AppHandle<R>, id: i32, title: &str, body: &str) -> Result<(), String> {
+    if is_test_build(app) {
+        println!("notification: {title} | {body}");
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     if macos::available() {
         return macos::show(id, title, body);
@@ -133,6 +158,10 @@ mod macos {
             UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge,
             &done,
         );
+    }
+
+    pub fn remove_all() {
+        UNUserNotificationCenter::currentNotificationCenter().removeAllDeliveredNotifications();
     }
 
     pub fn show(id: i32, title: &str, body: &str) -> Result<(), String> {

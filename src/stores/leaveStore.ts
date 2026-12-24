@@ -12,7 +12,8 @@ interface LeaveState {
   /** The workspace `leaves` were loaded from; null while switching. */
   workspace: WorkspaceId | null;
   error: string | null;
-  load: () => Promise<void>;
+  /** False when the latest data could not be shown. */
+  load: () => Promise<boolean>;
   clearError: () => void;
   addLeave: (draft: LeaveDraft) => Promise<Leave | null>;
   updateLeave: (original: Leave, draft: LeaveDraft) => Promise<boolean>;
@@ -54,9 +55,12 @@ export const useLeaveStore = create<LeaveState>((set, get) => {
         const { leaves } = await getRepositoriesFor(id);
         const list = await leaves.list();
         // Ignore the answer if the workspace changed while this was loading.
-        if (getActiveWorkspace() === id) set({ leaves: list, loaded: true, workspace: id });
+        if (getActiveWorkspace() !== id) return false;
+        set({ leaves: list, loaded: true, workspace: id });
+        return true;
       } catch (error) {
         if (getActiveWorkspace() === id) set({ error: message(error) });
+        return false;
       }
     },
 

@@ -502,7 +502,11 @@ export function createSupabaseRepositories(client: SupabaseClient, workspace: Wo
         return row ? toComment(row) : null;
       },
       remove: (id) => softDelete('comments', id),
-      restoreCopy: (comment) => upsert('comments', commentRow({ ...comment, deletedAt: null })),
+      // A runner's receipt belongs to its task in Agents and only the server may write one, so what
+      // moves with a task is an ordinary comment marked as a copy (its own id: the original stays).
+      restoreCopy: (comment) => upsert('comments', commentRow(comment.requestId?.startsWith('runner-result:')
+        ? { ...comment, id: crypto.randomUUID(), requestId: null, authorName: 'Nudge Runner (copy)', deletedAt: null }
+        : { ...comment, deletedAt: null })),
     },
 
     runs: {

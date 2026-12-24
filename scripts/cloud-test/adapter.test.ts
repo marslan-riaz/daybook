@@ -230,6 +230,17 @@ describe('everything else', () => {
     expect(await a.tasks.get(task.id)).toMatchObject({ title: 'Mover' });
   });
 
+  it('moves a task with a runner receipt, there and back, as a marked copy', async () => {
+    const agents = createSupabaseRepositories(client, 'agents');
+    const task = await agents.tasks.create(draft({ title: 'Checked' }));
+    await stack.db.query("insert into nudge_comments (workspace_id, id, task_id, author_kind, author_name, body, request_id) values ('agents', gen_random_uuid(), $1, 'agent', 'Nudge Runner', 'VERIFIED', 'runner-result:' || gen_random_uuid())", [task.id]);
+    await moveTaskBetween(agents, a, task.id);
+    expect(await agents.tasks.get(task.id)).toBeNull();
+    expect(await a.comments.listForTask(task.id)).toMatchObject([{ authorName: 'Nudge Runner (copy)', requestId: null, body: 'VERIFIED' }]);
+    await moveTaskBetween(a, agents, task.id);
+    expect((await agents.comments.listForTask(task.id)).map((c) => c.authorName).sort()).toEqual(['Nudge Runner', 'Nudge Runner (copy)']);
+  });
+
   it('rejects files that are not images and images that are too large', async () => {
     const task = await a.tasks.create(draft({ title: 'Files' }));
     await expect(a.attachments.add(task.id, 'x.html', 'data:text/html;base64,AAAA')).rejects.toThrow('Only images');

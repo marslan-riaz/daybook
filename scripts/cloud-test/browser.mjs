@@ -10,6 +10,7 @@ import { root } from './setup.mjs';
 import { ACCOUNTS, PASSWORD, startStack } from './stack.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { runNextApproved } from '../team-runner/worker.mts';
+import { markSynthetic, unconfined } from '../team-runner/testing/unconfined.mts';
 
 const CLOUD = 'https://synthetic.supabase.co';
 const PLAYWRIGHT = '1';
@@ -116,7 +117,7 @@ try {
   if (part === 'runner') {
     const fixture=mkdtempSync(join(cache,'runner-ui-'));
     try {
-      const repo=join(fixture,'repo'),runRoot=join(fixture,'state');mkdirSync(repo);mkdirSync(runRoot);
+      const repo=join(fixture,'repo'),runRoot=join(fixture,'state'),workRoot=join(fixture,'work');for(const dir of [repo,runRoot,workRoot])mkdirSync(dir);await markSynthetic(fixture);
       const git=execFileSync('/bin/sh',['-c','command -v git'],{encoding:'utf8'}).trim();
       const g=(...args)=>execFileSync(git,['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
       g('init','-q');g('config','user.email','synthetic@example.test');g('config','user.name','Synthetic');
@@ -142,7 +143,7 @@ try {
       await step('worker claims exact approved revision and returns same-ticket evidence',async()=>{
         const c=createClient(stack.url,stack.key,{auth:{persistSession:false,autoRefreshToken:false}});
         const auth=await c.auth.signInWithPassword({email:ACCOUNTS.worker.email,password:PASSWORD});if(auth.error)throw auth.error;
-        const result=await runNextApproved(c,{git,runRoot,projects:{demo:{repo,profiles:{quick:{commands:[{program:process.execPath,args:['check.mjs'],timeoutMs:10000}]}}}}});
+        const result=await runNextApproved(c,{git,runRoot,workRoot,projects:{demo:{repo,profiles:{quick:{commands:[{program:process.execPath,args:['check.mjs'],timeoutMs:10000}]}}}}},{isolation:unconfined});
         if(result.status!=='verified'||result.testedRevision!==revision)throw new Error(JSON.stringify(result));
         await panel.getByRole('button',{name:'Refresh',exact:true}).click();
         await panel.getByText('verified',{exact:true}).waitFor();

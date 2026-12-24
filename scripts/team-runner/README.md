@@ -1,29 +1,81 @@
 # Nudge Team verifier pilot
 
-One-shot, deterministic local worker. Web owner approves an exact Git commit and named, locally trusted test profile on an Agents task. The worker discovers or claims that approved request, clones the registered local repository into a disposable checkout, confirms the SHA, runs registered commands, and posts a bounded result to the same task atomically. No model calls, auto-merges, or automatic model retries. Tasks stay open for final human review.
+One-shot, deterministic local worker. The web owner approves an exact Git commit and a named, locally registered test profile on an Agents task. The worker claims the request, checks out that commit, asks the server for permission, runs the registered commands and posts a bounded result to the same task. No model calls, merges or automatic reruns. Tasks stay open for final human review.
+
+**Live mode is disabled and must stay disabled.** `worker-cli.mts` and `runner.mts` exit before reading anything. The reason is the first release blocker below.
+
+## Release blockers
+
+1. **No isolation backend exists.** See "Isolation".
+2. The live path (`live.mts`: real endpoint, Keychain, sign-in) has never been run. Only its refusals are tested.
+3. Dependencies for a real project need to be provisioned inside the boundary. Do not share `node_modules` or credentials with a checkout.
+4. The migration has never been applied to a real Supabase project. Account deletion there runs as Supabase's own Auth role and must be tried in staging.
+5. Independent review of this candidate.
+
+## Isolation
+
+A clone, a separate folder and a small environment are **not** a sandbox. Repository code started that way can read and write whatever the account can, use the network, ask the Keychain, forge the local receipts, and leave processes behind.
+
+`isolation.mts` is the contract. Commands run only through a backend, and a backend is accepted only if its id is in `VERIFIED_BACKENDS`, which is empty. Without one nothing is claimed, checked out or run. The one exception, `testing/unconfined.mts`, confines nothing and works only when the repository, state and checkouts all sit beside a `.nudge-synthetic-fixture` marker written by the tests.
+
+Before adding a backend, show on the actual machine, from inside the boundary, by trying:
+
+- writes outside the checkout fail, including through symlinks, hard links and `/tmp`
+- `runRoot`, the original repository, the home folder, the Keychain and its agents (XPC/Mach services) cannot be reached
+- no network, including localhost, DNS and Unix sockets
+- every descendant is gone afterwards, including ones that start their own session (`process.mts` kills the process group only)
+- CPU, memory, disk and process limits hold
+- `probe()` measures these each time instead of returning constants
+
+A separate macOS user with a sandbox profile, or a disposable VM, are candidates. Neither has been built or tested here.
+
+Kept apart already: `runRoot` (claims, lease tokens, receipts) and `workRoot` (checkouts) must be separate folders, and neither may overlap the repository. Results are held in memory during a run and rewritten at the end. This is separation of files, not protection; only the backend can enforce it.
+
+## What a receipt proves
+
+The server checks that a report is complete and matches the approval: exact fields and sizes, approved revision and profile, ordered steps and, for `verified`, at least one step, every exit code 0, no timeout and a removed checkout. It cannot check that the commands ran. **The worker's identity is the attestation boundary: a compromised worker or its credential can send a consistent false report.** A receipt is not an independent review.
+
+## Rules
+
+| Situation | What happens |
+| --- | --- |
+| Before the first command | `nudge_runner_begin` checks registration, access, lease, approver and exact task revision again. Given once per request. |
+| Permission refused | Not run. Kept in `quarantine/`. Other work continues. |
+| Permission reply lost | Not run. Reported blocked. |
+| Result not delivered | Kept in `outbox/`, sent once per call. Never run again. |
+| Result refused (`NR001`) | `quarantine/`, not sent again. |
+| Interrupted run | Never repeated. Set aside when the 30-minute lease ends; the owner cancels the request. |
+| Claim reply lost | The request shows as running until the lease ends; the owner cancels it. |
+| Task edited, completed or soft-deleted | The request ends as blocked at its next step, without a receipt. |
+| Task permanently deleted or space restored | Active requests are cancelled. History stays. |
+| Runner revoked, or given a second space | Active requests are cancelled for good, even if access is given back. Registration itself survives losing and regaining the space. |
+| Runner's or approver's account deleted | Active requests are cancelled. History stays without the account. |
+
+`nudge_private.runner_jobs` is the record. The comment on the task is a readable copy: members, including the owner, cannot add, edit or delete one through the API. Restoring a backup can leave it out, and a restored receipt that does not match a finished job is turned into an ordinary comment by "Nudge Runner (copy)". Moving a task to another space does the same to the copy that moves. Someone with direct database access can change anything.
+
+The migration states the lock order. Deleting an account at the same moment as its approval or claim is outside that order; Postgres may stop one of the two, which then changes nothing.
 
 ## Tests
 
-- Node 24+ and Git: `npm run test:team-runner`. Runs synthetic isolated Git fixtures and the existing disposable Postgres/PostgREST stack.
-- `npm run test:hosted` includes the mobile owner approval, worker handoff and non-owner controls checks.
-- No real Supabase service, existing desktop data or customer data is used in tests.
+- Node 24+ and Git: `npm run test:team-runner`. Synthetic Git fixtures and the disposable Postgres/PostgREST stack.
+- `npm run test:cloud` covers moving a task that has a receipt; `npm run test:hosted` covers the owner's screen and the handoff.
+- No real Supabase service, existing desktop data or customer data is used.
 
-## Local configuration (not committed)
+## Future live configuration (not committed, not usable yet)
 
-The live worker requires explicit local activation, an owner-created separate Auth account with Agents-only grant and worker registration, a public Supabase endpoint and publishable key, and the corresponding Mac Keychain entry with service `NudgeTeamRunner` and the runner account email. Never use the owner account, Zoro account, a service-role key, or a password in a ticket/config.
-
-Example configuration with fictional placeholders:
+Needs an owner-created separate Auth account with only the Agents space, registered as a runner, and a Mac Keychain entry with service `NudgeTeamRunner` and that account's email. Never the owner account, the Zoro account, a service-role key, or a password in a ticket or config. Unknown settings are refused, `allowLive` must be exactly `true`, the endpoint must be the exact origin of the 20-character project ref, and the key must be a publishable one. The credential is read only after all of that and the isolation check.
 
 ```json
 {
-  "endpoint": "https://exampleproject.supabase.co",
-  "expectedProjectRef": "exampleproject",
-  "publishableKey": "sb_publishable_example",
+  "endpoint": "https://exampleprojectref000.supabase.co",
+  "expectedProjectRef": "exampleprojectref000",
+  "publishableKey": "sb_publishable_example0",
   "runnerEmail": "runner@example.invalid",
   "keychainService": "NudgeTeamRunner",
   "allowLive": false,
   "git": "/usr/bin/git",
   "runRoot": "/absolute/path/to/private/runner-state",
+  "workRoot": "/absolute/path/to/disposable/checkouts",
   "projects": {
     "daybook": {
       "repo": "/absolute/path/to/daybook",
@@ -33,10 +85,4 @@ Example configuration with fictional placeholders:
 }
 ```
 
-Only locally trusted owner-managed configuration defines command paths and arguments. The npm script may need a prepared isolated dependency install; do not share user project node_modules or credentials into arbitrary worktrees. The pilot has a minimal command environment, not an OS sandbox. Before real or untrusted repositories, add filesystem/network confinement and explicit dependency provisioning. No live run until the owner has approved the exact account/host/project and code is reviewed.
-
-The CLI `node scripts/team-runner/worker-cli.mts local-config.json --live-once` is intentionally disabled after the independent Codex review until isolation and authorization hardening pass. The remaining setup contract describes the future opt-in version. It performs one approved verification request; no continuous polling or model invocation. Nudge displays queued, running, verified, failed, blocked or cancelled. If the home Mac is unavailable, approved jobs stay queued. A failed send can reuse the local receipt within lease; an expired/interrupted claim requires human review. The server lease is 30 minutes and automatic reruns are off. This is automated test evidence, **not** an independent Codex review.
-
-## Release guard
-
-Review the additive migration in synthetic/staging first. Keep native Mac cloud mode on its separate branch. Do not deploy the migration or web panel to production before independent review; real credentials, actual Keychain integration, host startup and cross-device real workflow are still unverified. Claude/Codex adapters and any daemon activation are follow-on changes, not silently enabled by the pilot.
+Keep native Mac cloud mode on its separate branch. Do not deploy the migration or web panel to production before independent review.

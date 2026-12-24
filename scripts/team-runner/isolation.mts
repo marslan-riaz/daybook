@@ -33,7 +33,7 @@ export interface IsolationProof {
 }
 export interface IsolationBackend {
   readonly id: string;
-  readonly kind: 'os-enforced' | 'synthetic-unconfined';
+  readonly kind: 'os-enforced' | 'synthetic-unconfined' | 'synthetic-docker';
   probe(policy: IsolationPolicy): Promise<IsolationProof>;
   /** Resolves only when every process the command started has ended, within its time limit. */
   run(policy: IsolationPolicy, command: { program: string; args: string[]; timeoutMs: number }): Promise<ProcessResult>;
@@ -51,12 +51,12 @@ export const contains = (parent: string, child: string) => {
 /** Throws unless this backend may run code for these folders. `folders[0]` is the worker state. */
 export async function requireBackend(backend: IsolationBackend | undefined, folders: [string, ...string[]]): Promise<IsolationBackend> {
   if (backend?.kind === 'os-enforced' && VERIFIED_BACKENDS.includes(backend.id)) return backend;
-  if (backend?.kind === 'synthetic-unconfined') {
+  if (backend?.kind === 'synthetic-unconfined' || backend?.kind === 'synthetic-docker') {
     const fixture = path.dirname(await realpath(folders[0]));
     const marker = await readFile(path.join(fixture, SYNTHETIC_MARKER), 'utf8').catch(() => '');
     const inside = await Promise.all(folders.map(async (f) => contains(fixture, await realpath(f))));
     if (marker === SYNTHETIC_MARKER_TEXT && inside.every(Boolean)) return backend;
-    throw new Error('Unconfined execution is limited to synthetic test fixtures. Nothing was run.');
+    throw new Error('Test-only execution is limited to synthetic test fixtures. Nothing was run.');
   }
   throw new Error('No verified isolation backend is available. Nothing was run.');
 }

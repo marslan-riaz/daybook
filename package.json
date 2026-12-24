@@ -14,7 +14,8 @@
     "tauri": "tauri",
     "web:build": "tsc --noEmit && vite build --mode personal-cloud",
     "web:prebuild": "node scripts/build-vercel-prebuilt.mjs",
-    "test:team-runner": "node --test scripts/team-runner/runner.test.mts scripts/team-runner/worker.test.mts scripts/team-runner/queue.test.mts"
+    "test:team-runner": "node --test scripts/team-runner/runner.test.mts scripts/team-runner/worker.test.mts scripts/team-runner/queue.test.mts",
+    "test:team-runner-docker": "node --test scripts/team-runner/testing/docker-probe.test.mts scripts/team-runner/testing/docker-queue.test.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdir,mkdtemp,rm,writeFile,readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import { startStack,ACCOUNTS,PASSWORD } from '../../cloud-test/stack.mjs';
+import { markSynthetic } from './unconfined.mts';
+import { dockerFixtureBackend } from './docker-fixture-backend.mts';
+import { runNextApproved,runApprovedOnce } from '../worker.mts';
+test('approved synthetic Nudge job runs Node in Docker VM and posts result once',async()=>{
+ const docker=process.env.NUDGE_DOCKER_BIN,socket=process.env.NUDGE_DOCKER_SOCKET;
+ if(!docker||!socket)throw Error('Explicit local Docker configuration required');
+ const dir=await mkdtemp(path.join(tmpdir(),'nudge-docker-queue-'));
+ const stack=await startStack();
+ try{
+  const repo=path.join(dir,'repo'),runRoot=path.join(dir,'state'),workRoot=path.join(dir,'work'),configDir=path.join(dir,'docker-config');
+  await Promise.all([mkdir(repo),mkdir(runRoot),mkdir(workRoot),mkdir(configDir)]);await markSynthetic(dir);
+  await writeFile(path.join(runRoot,'receipt-canary'),'SYNTHETIC STATE');
+  const git=execFileSync('/bin/sh',['-c','command -v git'],{encoding:'utf8'}).trim();const g=(...args:string[])=>execFileSync(git,['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+  g('init','-q');g('config','user.email','synthetic@example.invalid');g('config','user.name','Synthetic');
+  await writeFile(path.join(repo,'verify.mjs'),"import fs from 'node:fs'; import os from 'node:os'; if(process.platform!=='linux' || process.getuid()!==1000 || Object.values(os.networkInterfaces()).flat().some(i=>!i.internal))process.exit(9);fs.writeFileSync('generated.txt','container');console.log('VERIFIED_IN_DOCKER_VM');");
+  g('add','.');g('commit','-qm','trusted synthetic fixture');const revision=g('rev-parse','HEAD');
+  const auth=async (who:keyof typeof ACCOUNTS)=>{const c=createClient(stack.url,stack.key,{auth:{persistSession:false,autoRefreshToken:false}});const r=await c.auth.signInWithPassword({email:ACCOUNTS[who].email,password:PASSWORD});if(r.error)throw r.error;return c};
+  const owner=await auth('owner'),worker=await auth('worker');const rpc=async(c:any,name:string,p:any)=>{const r=await c.rpc(name,p);if(r.error)throw r.error;return r.data};
+  await rpc(owner,'nudge_access_set',{p_user:ACCOUNTS.worker.id,p_workspace:'agents',p_granted:true});await rpc(owner,'nudge_runner_grant',{p_user:ACCOUNTS.worker.id,p_workspace:'agents',p_enabled:true});
+  const task=randomUUID(),requestId=randomUUID();const ins=await owner.from('nudge_tasks').insert({workspace_id:'agents',id:task,title:'Synthetic Docker owner-approved ticket',week_start:'2026-12-21'});if(ins.error)throw ins.error;
+  await rpc(owner,'nudge_runner_approve',{p_request:requestId,p_task:task,p_runner:ACCOUNTS.worker.id,p_project:'synthetic-docker',p_revision:revision,p_profile:'one'});
+  const config={git,runRoot,workRoot,projects:{'synthetic-docker':{repo,profiles:{one:{commands:[{program:'/usr/local/bin/node',args:['verify.mjs'],timeoutMs:10000}]}}}}};
+  const options={isolation:dockerFixtureBackend({docker,socket,configDir})};
+  const result=await runNextApproved(worker,config,options);const saved=JSON.parse(await readFile(path.join(runRoot,'runs',requestId,'result.json'),'utf8'));
+  assert.equal(result.status,'verified',JSON.stringify({result,saved}));assert.equal(result.testedRevision,revision);
+  assert.match(saved.steps[0].stdout,/VERIFIED_IN_DOCKER_VM/);
+  assert.equal((await runApprovedOnce(worker,requestId,config,options)).replayed,true);
+  const comments=await owner.from('nudge_comments').select('body').eq('workspace_id','agents').eq('task_id',task);assert.equal(comments.data?.length,1);assert.match(comments.data![0].body,/VERIFIED/);
+  assert.equal(await readFile(path.join(runRoot,'receipt-canary'),'utf8'),'SYNTHETIC STATE');
+  assert.equal(g('status','--porcelain'),'');
+ }finally{await stack.stop();await rm(dir,{recursive:true,force:true});}
+});

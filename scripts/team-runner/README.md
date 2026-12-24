@@ -6,7 +6,7 @@ One-shot, deterministic local worker. The web owner approves an exact Git commit
 
 ## Release blockers
 
-1. **No isolation backend exists.** See "Isolation".
+1. **No live isolation backend is verified or registered.** A Docker Linux-VM candidate has passed synthetic tests on the connected Mac; see below.
 2. The live path (`live.mts`: real endpoint, Keychain, sign-in) has never been run. Only its refusals are tested.
 3. Dependencies for a real project need to be provisioned inside the boundary. Do not share `node_modules` or credentials with a checkout.
 4. The migration has never been applied to a real Supabase project. Account deletion there runs as Supabase's own Auth role and must be tried in staging.
@@ -27,7 +27,22 @@ Before adding a backend, show on the actual machine, from inside the boundary, b
 - CPU, memory, disk and process limits hold
 - `probe()` measures these each time instead of returning constants
 
-A separate macOS user with a sandbox profile, or a disposable VM, are candidates. Neither has been built or tested here.
+A disposable Docker Linux VM candidate is implemented under `testing/docker-*` for trusted synthetic fixtures only. It is explicitly **not registered in VERIFIED_BACKENDS**, and both live entry points remain disabled. A dedicated native macOS VM/sandbox remains a separate task: Docker cannot run a Tauri/macOS-native test bundle.
+
+### Portable Docker candidate (synthetic only)
+
+On an authorized machine with a running local Docker Engine, use the pinned official Node 24 image:
+
+```sh
+docker pull docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+export NUDGE_DOCKER_BIN=/absolute/path/to/docker
+export NUDGE_DOCKER_SOCKET=/absolute/path/to/local/docker.sock
+npm run test:team-runner-docker
+```
+
+The tests opt into the local Unix socket; the worker uses an empty private Docker config, explicit local socket, pinned digest and `--pull never`. Effective container config is inspected before startup: no host mounts, ports, privileges or network, non-root user, read-only root, capabilities dropped, no-new-privileges, 0.5 CPU, 256 MiB RAM, 64 processes and a 64 MiB disposable work filesystem. Only the tiny synthetic script crosses the boundary; no checkout directory, model or database credentials, host Docker socket, or Git metadata are mounted. Containers are uniquely named and forcibly removed on timeout, with cleanup verified. Fixtures validate host-path inaccessibility, external network denial (container loopback remains internal), denied outside writes, symlink/hard-link behavior, resource limits, detached-child cleanup and one owner-approved synthetic Nudge job posting a receipt exactly once. These are on-device checks, not universal security guarantees. Validate the image and tests on the target architecture/host before using the candidate.
+
+**Not a live backend:** this bridge supports one small Node fixture, with no general snapshot/dependency provisioning. The host-side Git preparation for real projects must be isolated or replaced with a verified trusted materializer. A production backend needs resource/identity confinement and host-specific proof, independent project pinning, versioned test profiles, serialized receipt recovery, real Supabase staging and credentials verification. Do not enable the CLI simply because the synthetic probe passes.
 
 Kept apart already: `runRoot` (claims, lease tokens, receipts) and `workRoot` (checkouts) must be separate folders, and neither may overlap the repository. Results are held in memory during a run and rewritten at the end. This is separation of files, not protection; only the backend can enforce it.
 
@@ -59,6 +74,7 @@ The migration states the lock order. Deleting an account at the same moment as i
 
 - Node 24+ and Git: `npm run test:team-runner`. Synthetic Git fixtures and the disposable Postgres/PostgREST stack.
 - `npm run test:cloud` covers moving a task that has a receipt; `npm run test:hosted` covers the owner's screen and the handoff.
+- `npm run test:team-runner-docker` runs only the optional Docker synthetic tests under a preinstalled local engine; no runtime installation or network pull is performed by the tests.
 - No real Supabase service, existing desktop data or customer data is used.
 
 ## Future live configuration (not committed, not usable yet)

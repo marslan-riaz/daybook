@@ -77,6 +77,15 @@ The migration states the lock order. Deleting an account at the same moment as i
 - `npm run test:team-runner-docker` runs only the optional Docker synthetic tests under a preinstalled local engine; no runtime installation or network pull is performed by the tests.
 - No real Supabase service, existing desktop data or customer data is used.
 
+### Synthetic verification checkpoint · 2026-12-24
+
+In `2f0dc3d`, an authorized run consumes the invocation’s one-job budget even if the server permanently refuses its receipt. The [regression tests](./worker.test.mts) cover both fresh and recovered claims. In both cases the second job stays queued for another invocation.
+
+- `npm run test:team-runner` passed all 38 runner, worker and queue tests before commit. The tested patch matched the committed diff exactly.
+- `npm run test:team-runner-docker` passed all 4 [isolation](./testing/docker-probe.test.mts) and [queue](./testing/docker-queue.test.mts) tests at `2f0dc3d`.
+
+Both suites had zero failures and zero skips. These results cover only synthetic fixtures on the tested Mac. Arbitrary repository execution and production readiness remain unverified. No live backend is verified. Live mode stays disabled and all [release blockers](#release-blockers) remain in effect.
+
 ## Future live configuration (not committed, not usable yet)
 
 Needs an owner-created separate Auth account with only the Agents space, registered as a runner, and a Mac Keychain entry with service `NudgeTeamRunner` and that account's email. Never the owner account, the Zoro account, a service-role key, or a password in a ticket or config. Unknown settings are refused, `allowLive` must be exactly `true`, the endpoint must be the exact origin of the 20-character project ref, and the key must be a publishable one. The credential is read only after all of that and the isolation check.

@@ -80,7 +80,7 @@ function sink(db: DatabaseSync, { ticketId, runId }: Identity) {
 // The fixture specification is "return 42". A correction consumes the previous
 // QA observation. QA sees only the frozen candidate, never the expected scenario.
 type Candidate = Readonly<Identity & { revision: string; value: number }>;
-function develop(id: Identity, value: number): Candidate {
+function snapshot(id: Identity, value: number): Candidate {
   const revision = createHash('sha256').update('fixture-return-' + value).digest('hex').slice(0, 40);
   return Object.freeze({ ...id, revision, value });
 }
@@ -94,13 +94,47 @@ async function observe(candidate: Candidate, scenario: Scenario, attempt: number
   const report = inspect(candidate);
   if (scenario === 'wrong_ticket') report.ticketId = 'foreign';
   if (scenario === 'wrong_run') report.runId = 'foreign';
-  if (scenario === 'stale' && attempt) report.revision = develop(candidate, 41).revision;
+  if (scenario === 'stale' && attempt) report.revision = snapshot(candidate, 41).revision;
   if (scenario === 'blocked') return { ...report, verdict: 'blocked' as const, evidence: 'QA blocked' };
   if (scenario === 'timeout') return new Promise<never>(() => {});
   return report;
 }
 
-export async function runCycle(dir: string, request: Request): Promise<Result> {
+type Observation = Awaited<ReturnType<typeof observe>>;
+export interface FixtureBuilder {
+  build(id: Identity, attempt: number, previous?: Readonly<Observation>): Candidate;
+}
+export interface FixtureQA {
+  test(candidate: Candidate, attempt: number): Promise<Observation>;
+}
+
+// Only local fakes are wired. No adapter, prompt or executable comes from a ticket.
+function fakeBuilder(scenario: Scenario): FixtureBuilder {
+  return {
+    build(id, attempt, previous) {
+      if (!previous) return snapshot(id, scenario === 'first_pass' ? 42 : 41);
+      const delta = 42 - previous.observed;
+      const miss = scenario === 'fix_keeps_failing' || (scenario === 'second_fix' && attempt === 1);
+      const adjustment = scenario === 'unchanged' ? 0 : miss ? -1 : delta;
+      return snapshot(id, previous.observed + adjustment);
+    },
+  };
+}
+
+function fakeQA(scenario: Scenario): FixtureQA {
+  return { test: (candidate, attempt) => observe(candidate, scenario, attempt) };
+}
+
+export function runCycle(dir: string, request: Request) {
+  return cycle(dir, request, false);
+}
+
+// Recovery cannot create a claim even if the original fixture was lost.
+export function replayCycle(dir: string, request: Request) {
+  return cycle(dir, request, true);
+}
+
+async function cycle(dir: string, request: Request, replayOnly: boolean): Promise<Result> {
   const refused: Result = { status: 'needs_input', events: [], replayed: false };
   const valid = (id: string) => typeof id === 'string' && /^fixture-[a-z0-9-]{1,48}$/.test(id);
   if (!request || request.approved !== true || request.synthetic !== true
@@ -112,8 +146,8 @@ export async function runCycle(dir: string, request: Request): Promise<Result> {
   try {
     const log = sink(db, id);
     // A claim persists before any work. Only its creator can advance the cycle.
-    const claim = db.prepare('INSERT OR IGNORE INTO claims(ticket,run,scenario) VALUES(?,?,?)').run(ticketId, runId, scenario);
-    if (!claim.changes) {
+    const claim = !replayOnly && db.prepare('INSERT OR IGNORE INTO claims(ticket,run,scenario) VALUES(?,?,?)').run(ticketId, runId, scenario);
+    if (!claim || !claim.changes) {
       const prior = db.prepare('SELECT digest FROM claims WHERE ticket=? AND run=? AND scenario=?')
         .get(ticketId, runId, scenario);
       if (!prior) return refused;
@@ -132,9 +166,12 @@ export async function runCycle(dir: string, request: Request): Promise<Result> {
       return { status, events, replayed: true };
     }
     const seen = new Set<string>();
-    let value = scenario === 'first_pass' ? 42 : 41;
+    const developer = fakeBuilder(scenario);
+    const qa = fakeQA(scenario);
+    let previous: Observation | undefined;
     for (let attempt = 0; attempt <= limit; attempt++) {
-      const candidate = develop(id, value);
+      const candidate = developer.build(id, attempt, previous);
+      const { value } = candidate;
       const base = { ...id, attempt, revision: candidate.revision };
       const finish = (status: Status, evidence: string): Result => {
         db.exec('BEGIN IMMEDIATE');
@@ -158,7 +195,7 @@ export async function runCycle(dir: string, request: Request): Promise<Result> {
       if (scenario === 'interrupt') throw Error('Simulated interruption after proposal');
       let timer: ReturnType<typeof setTimeout> | undefined;
       const report = await Promise.race([
-        observe(candidate, scenario, attempt),
+        qa.test(candidate, attempt),
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 100); }),
       ]).finally(() => clearTimeout(timer));
       const matches = report && report.ticketId === ticketId && report.runId === runId
@@ -170,10 +207,7 @@ export async function runCycle(dir: string, request: Request): Promise<Result> {
       if (outcome !== 'failed') return finish('needs_input', evidence);
       if (attempt >= limit) return finish('needs_input', 'Correction limit reached');
       if (!report) return finish('needs_input', 'Missing observation');
-      const delta = 42 - report.observed;
-      const adjustment = scenario === 'unchanged' ? 0 : scenario === 'fix_keeps_failing'
-        || (scenario === 'second_fix' && !attempt) ? -1 : delta;
-      value = report.observed + adjustment;
+      previous = report;
     }
     return refused;
   } finally { db.close(); }

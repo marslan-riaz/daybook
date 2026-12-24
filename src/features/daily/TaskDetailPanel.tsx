@@ -15,6 +15,7 @@ import { useNow } from '@/hooks/useNow';
 import { tomorrowOf, useTaskStore, type SeriesScope } from '@/stores/taskStore';
 import { Attachments } from './Attachments';
 import { TaskComments } from './TaskComments';
+import { TeamRunnerPanel } from './TeamRunnerPanel';
 import { DryRunPanel } from './DryRunPanel';
 import { ClaudeRunPanel } from './ClaudeRunPanel';
 import { BuildTestPanel } from './BuildTestPanel';
@@ -222,6 +223,7 @@ export function TaskDetailPanel({ task }: { task: Task }) {
       {workspace === COMMENTS_WORKSPACE ? <DryRunPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE && !isHosted ? <ClaudeRunPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE && !isHosted ? <BuildTestPanel task={task} /> : null}
+      {workspace === COMMENTS_WORKSPACE && isHosted ? <TeamRunnerPanel task={task} /> : null}
       {workspace === COMMENTS_WORKSPACE && isHosted ? (
         <p className="m-0 border-t border-line pt-4 text-[13px] text-muted">
           Run Claude once and Build and test work only in the Mac app, because they use folders and tools on that Mac.

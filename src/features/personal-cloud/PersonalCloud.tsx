@@ -1,3 +1,4 @@
+import { runnerOwnerApi } from '@/data/runnerOwner';
 import { LogOut } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
@@ -131,6 +132,7 @@ function AccessGate({ supabase, user, signOut }: { supabase: SupabaseClient; use
         account: {
           email: email ?? '',
           isOwner,
+          runnerOwner: runnerOwnerApi(supabase),
           signOut,
           listIdentities: () => listIdentities(supabase),
           setAccess: (userId, workspace, granted) => setAccess(supabase, userId, workspace, granted),

@@ -1,13 +1,15 @@
 // The hosted build in a real Chrome against the local stack, with synthetic accounts, served
 // with the production response headers. `npm run test:hosted`. Screenshots: node_modules/.cache/hosted-shots.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { root } from './setup.mjs';
 import { ACCOUNTS, PASSWORD, startStack } from './stack.mjs';
+import { createClient } from '@supabase/supabase-js';
+import { runNextApproved } from '../team-runner/worker.mts';
 
 const CLOUD = 'https://synthetic.supabase.co';
 const PLAYWRIGHT = '1';
@@ -33,7 +35,7 @@ if (!part) {
   rmSync(shots, { recursive: true, force: true });
   mkdirSync(shots, { recursive: true });
   // Each part has its own database, so they can run side by side.
-  const codes = await Promise.all(['flows', 'controls', 'screens', 'sync'].map((name) => new Promise((done) => {
+  const codes = await Promise.all(['flows', 'controls', 'screens', 'sync', 'runner'].map((name) => new Promise((done) => {
     spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: ['ignore', 'inherit', 'inherit'] }).on('exit', done);
   })));
   process.exit(codes.some((c) => c !== 0) ? 1 : 0);
@@ -111,7 +113,53 @@ const seedSpaces = () => sql("insert into nudge_tasks (workspace_id, id, title, 
 const SCREENS = ['All spaces', 'Dashboard', 'Daily Tasks', 'Weekly Tasks', 'Quick Import', 'Calendar', 'Reminders', 'Completed Tasks', 'Settings'];
 
 try {
-  if (part === 'flows') {
+  if (part === 'runner') {
+    const fixture=mkdtempSync(join(cache,'runner-ui-'));
+    try {
+      const repo=join(fixture,'repo'),runRoot=join(fixture,'state');mkdirSync(repo);mkdirSync(runRoot);
+      const git=execFileSync('/bin/sh',['-c','command -v git'],{encoding:'utf8'}).trim();
+      const g=(...args)=>execFileSync(git,['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+      g('init','-q');g('config','user.email','synthetic@example.test');g('config','user.name','Synthetic');
+      writeFileSync(join(repo,'check.mjs'),'console.log("SYNTHETIC_UI_OK")');g('add','.');g('commit','-qm','fixture');
+      const revision=g('rev-parse','HEAD');
+      await sql("insert into nudge_private.memberships(user_id,workspace_id) values($1,'agents')",[ACCOUNTS.worker.id]);
+      const [task]=await sql("insert into nudge_tasks(workspace_id,id,title,task_date,week_start) values('agents',gen_random_uuid(),'Synthetic runner approval',current_date,date_trunc('week',current_date)::date) returning id");
+      const page=await open(390);await signIn(page,'owner');await page.getByRole('button',{name:'Menu',exact:true}).waitFor();
+      await space(page,'Agents');await nav(page,'Daily Tasks');await page.getByRole('button',{name:/Synthetic runner approval/}).first().click();
+      const panel=page.getByRole('region',{name:'Nudge Team verification'});
+      await step('mobile owner registers Agents-only worker and approves exact commit',async()=>{
+        await page.getByLabel('Runner account').selectOption(ACCOUNTS.worker.id);
+        await panel.getByRole('button',{name:'Register this runner'}).click();
+        await panel.getByRole('button',{name:'Revoke runner registration'}).waitFor();
+        await page.getByLabel('Registered project key').fill('demo');
+        await page.getByLabel('Registered test profile').fill('quick');
+        await page.getByLabel('Exact commit (40 characters)').fill(revision);
+        await panel.getByRole('button',{name:'Approve automated checks'}).click();
+        await panel.getByText('queued',{exact:true}).waitFor();
+        const rows=await sql('select revision,status from nudge_private.runner_jobs where task_id=$1',[task.id]);
+        if(rows.length!==1||rows[0].revision!==revision||rows[0].status!=='queued')throw new Error('approval missing');
+      });
+      await step('worker claims exact approved revision and returns same-ticket evidence',async()=>{
+        const c=createClient(stack.url,stack.key,{auth:{persistSession:false,autoRefreshToken:false}});
+        const auth=await c.auth.signInWithPassword({email:ACCOUNTS.worker.email,password:PASSWORD});if(auth.error)throw auth.error;
+        const result=await runNextApproved(c,{git,runRoot,projects:{demo:{repo,profiles:{quick:{commands:[{program:process.execPath,args:['check.mjs'],timeoutMs:10000}]}}}}});
+        if(result.status!=='verified'||result.testedRevision!==revision)throw new Error(JSON.stringify(result));
+        await panel.getByRole('button',{name:'Refresh',exact:true}).click();
+        await panel.getByText('verified',{exact:true}).waitFor();
+        const comments=await sql('select body from nudge_comments where task_id=$1',[task.id]);
+        if(comments.length!==1||!comments[0].body.includes('Automated checks'))throw new Error('comment missing');
+      });
+      await step('worker can view task but cannot see owner approval controls',async()=>{
+        const w=await open(1320);await signIn(w,'worker');await w.getByRole('navigation').waitFor();
+        await nav(w,'Daily Tasks');await w.getByRole('button',{name:/Synthetic runner approval/}).first().click();
+        await w.getByText('Task details').waitFor();
+        if(await w.getByRole('region',{name:'Nudge Team verification'}).count())throw new Error('owner control visible to worker');
+        await w.getByText(/Automated checks \(not independent Codex review\): VERIFIED/).waitFor();
+        await w.context().close();
+      });
+      await page.context().close();
+    } finally {rmSync(fixture,{recursive:true,force:true});}
+  } else if (part === 'flows') {
   // ---- access -------------------------------------------------------------------------
   const signedOut = await open(1320);
   await step('signed out: only the sign-in form', async () => {

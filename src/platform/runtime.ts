@@ -12,6 +12,10 @@ export const macMode: StorageMode | null = isTauri
   ? (window as { __NUDGE_MODE__?: unknown }).__NUDGE_MODE__ === 'local' ? 'local' : 'cloud'
   : null;
 
+/** Cloud mode only because the saved choice could not be read, for example damaged or blocked by macOS. */
+export const macModeUnreadable: boolean =
+  isTauri && (window as { __NUDGE_MODE_UNREADABLE__?: unknown }).__NUDGE_MODE_UNREADABLE__ === true;
+
 /** The Mac app with its own SQLite files, folders and tools. */
 export const isMacLocal: boolean = macMode === 'local';
 /** The Mac app signed in to the cloud. */

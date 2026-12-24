@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /** Loads the app's modules as the Mac app would, with a stand-in for the native side that records every call. */
-async function mac(mode: unknown) {
+async function mac(mode: unknown, unreadable = false) {
   const calls: string[] = [];
   const invoke = vi.fn(async (command: string) => {
     calls.push(command);
     return null;
   });
   vi.resetModules();
-  vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke, transformCallback: () => 1 }, __NUDGE_MODE__: mode });
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke, transformCallback: () => 1 }, __NUDGE_MODE__: mode, __NUDGE_MODE_UNREADABLE__: unreadable });
   const [runtime, data, background, bridge, agents, files] = await Promise.all([
     import('./runtime'),
     import('@/data'),
@@ -34,6 +34,11 @@ describe('storage mode of the Mac app', () => {
       const { runtime } = await mac(unclear);
       expect([runtime.isMacLocal, runtime.isMacCloud, runtime.isHosted]).toEqual([false, true, true]);
     }
+  });
+
+  it('knows when cloud mode is only because the choice could not be read', async () => {
+    expect((await mac('cloud')).runtime.macModeUnreadable).toBe(false);
+    expect((await mac('cloud', true)).runtime.macModeUnreadable).toBe(true);
   });
 
   it('keeps using SQLite, the bridge and the runners in local mode', async () => {

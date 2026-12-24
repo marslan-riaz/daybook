@@ -1,5 +1,5 @@
 // The real Mac app in cloud mode next to the web app in Chrome, both on the local stack, with
-// synthetic accounts. `npm run test:native` (build the app first, see below).
+// synthetic accounts. `npm run test:native`. Rebuilds the app unless its bundle is of this commit.
 //
 // The app is a separate build: its own app id (com.daybook.app.cloudtest), data folder and web
 // storage, no notification permission, and a page driver that no other build contains. The
@@ -7,10 +7,9 @@
 // change of storage mode, when the app shows itself.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
 import { extname, join } from 'node:path';
 import { root } from './setup.mjs';
 import { ACCOUNTS, PASSWORD, startStack } from './stack.mjs';
@@ -21,15 +20,29 @@ const DRIVER = 54391;
 const cache = join(root, 'node_modules/.cache');
 const bundle = join(root, 'src-tauri/target/release/bundle/macos/Nudge Cloud Test.app');
 const binary = join(bundle, 'Contents/MacOS/daybook');
-const data = join(homedir(), 'Library/Application Support', ID);
+// The app's home for this run. Fixed to /private/tmp and not the caller's HOME or TMPDIR: a restart
+// goes through macOS, which then refuses the app folders such as ~/Downloads, even when the terminal
+// that started the test may read them. The app could not read its mode there and opened the cloud.
+const home = mkdtempSync('/private/tmp/nudge-native-test-');
+const appEnv = { ...process.env, HOME: home, CFFIXED_USER_HOME: home, TMPDIR: home };
+const data = join(home, 'Library/Application Support', ID);
+mkdirSync(join(home, 'Library/Application Support'), { recursive: true });
 const env = {
   ...process.env, VITE_SUPABASE_URL: `http://127.0.0.1:${PORT}`, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic',
   VITE_NATIVE_TEST_DRIVER: `http://127.0.0.1:${DRIVER}`,
 };
 
-if (process.argv.includes('--build') || !existsSync(binary)) {
+// Which commit the bundle is of, so an old one is never tested by mistake.
+const stamp = join(cache, 'native-test/built-from');
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+const revision = () => `${git('rev-parse', 'HEAD')}${git('status', '--porcelain') ? ' with uncommitted changes' : ''}`;
+const digest = () => createHash('sha256').update(readFileSync(binary)).digest('hex');
+const current = () => existsSync(binary) && existsSync(stamp) && readFileSync(stamp, 'utf8') === `${revision()}\n${digest()}`;
+if (process.argv.includes('--build') || revision().includes(' ') || !current()) {
   execFileSync('npm', ['run', 'tauri', 'build', '--', '--config', 'src-tauri/tauri.cloudtest.conf.json'], { cwd: root, env, stdio: 'inherit' });
+  writeFileSync(stamp, `${revision()}\n${digest()}`);
 }
+console.log(`revision ${revision()}\nbundle   sha256 ${digest()}`);
 const id = execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
 if (id !== ID) throw new Error(`Refusing to start ${id}: not the isolated test build.`);
 
@@ -61,15 +74,20 @@ const until = async (what, probe, ms = 8000) => {
 // ---- the app's page, driven from here ---------------------------------------------------------
 let queue = [];
 let page = null;
+/** Pages of ended runs: macOS lets one ask for steps a moment longer than its app lives. */
+const ended = new Set();
 let nextId = 0;
 const waiting = new Map();
 const driver = http.createServer(async (req, res) => {
   const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/next') {
-    page = url.searchParams.get('page');
+    const from = url.searchParams.get('page');
+    if (ended.has(from)) return res.writeHead(410, headers).end('null');
+    if (page && page !== from) ended.add(page);
+    page = from;
     for (let i = 0; i < 20 && !queue.length; i++) await sleep(50);
-    if (req.socket.destroyed) return;
+    if (req.socket.destroyed || page !== from) return res.end();
     return res.writeHead(200, headers).end(JSON.stringify(queue.shift() ?? null));
   }
   let body = '';
@@ -120,19 +138,29 @@ async function quit() {
   for (const pid of pids()) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
   await until('the app to quit', () => pids().length === 0);
   queue = [];
+  if (page) ended.add(page);
   page = null;
 }
 async function launch() {
-  const app = spawn(binary, ['--hidden'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = spawn(binary, ['--hidden'], { env: appEnv, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (output += d));
   await until('the app to start', () => page, 15_000);
 }
-/** Presses the switch and waits for the restarted app, then starts it again hidden. */
-async function switchMode(button, to) {
-  const before = page;
+const modeFile = join(data, 'storage-mode.json');
+/** Presses the switch and waits for the app that macOS restarted: another process, in the mode asked for. */
+async function restartInto(button, to) {
+  const [before, [pid]] = [page, pids()];
   await mac(`await click('${button}'); (await wait('restart', () => named('button', 'Restart Nudge'))).click();`);
   await until('the restarted app', () => page && page !== before, 15_000);
-  must((await mac('return window.__NUDGE_MODE__')) === to, `not in ${to} mode`);
+  const saved = readFileSync(modeFile, 'utf8');
+  must(saved === `{"mode":"${to}"}`, `saved ${saved}`);
+  must(pids().length === 1 && pids()[0] !== pid, `not one new process: ${pid} -> ${pids()}`);
+  const [mode, unreadable] = await mac('return [window.__NUDGE_MODE__, window.__NUDGE_MODE_UNREADABLE__]');
+  must(mode === to, `not in ${to} mode${unreadable ? ': the restarted app could not read storage-mode.json' : ''}`);
+}
+/** The same, then starts the app again hidden, so the rest does not get in the user's way. */
+async function switchMode(button, to) {
+  await restartInto(button, to);
   await quit();
   await launch();
 }
@@ -142,7 +170,7 @@ const openFiles = () => {
 };
 /** No SQLite file but WebKit's own bookkeeping, which it keeps in its own folder. */
 const noDatabase = () => {
-  const open = openFiles().filter((f) => /\.db(-|$)/.test(f) && !f.includes(`/Library/WebKit/${ID}/`));
+  const open = openFiles().filter((f) => /\.db(-|$)/.test(f) && !f.includes(`/Library/WebKit/`));
   must(open.length === 0, `databases open: ${open.join(', ')}`);
 };
 const databases = () => Object.fromEntries(readdirSync(data).filter((f) => /\.db/.test(f)).sort().map((f) => [f, createHash('sha256').update(readFileSync(join(data, f))).digest('hex')]));
@@ -151,7 +179,7 @@ const bridge = (title) => {
     return { ok: true, text: execFileSync('node', [join(root, 'scripts/daybook-bridge.mjs'), 'create', '--agent', 'Tester', '--title', title, '--date', '2026-12-24', '--dir', join(data, 'bridge'), '--timeout', '8'], { encoding: 'utf8', stdio: 'pipe' }) };
   } catch (e) { return { ok: false, text: `${e.stdout}${e.stderr}` }; }
 };
-const forget = () => { for (const d of [data, ...['WebKit', 'Caches', 'Saved Application State', 'HTTPStorages'].map((f) => join(homedir(), 'Library', f, f === 'Saved Application State' ? `${ID}.savedState` : ID))]) rmSync(d, { recursive: true, force: true }); };
+const forget = () => rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
 // ---- the web app in Chrome ---------------------------------------------------------------------
 const CLOUD = 'https://synthetic.supabase.co';
@@ -174,7 +202,6 @@ const site = http.createServer((req, res) => {
 });
 await new Promise((r) => site.listen(0, '127.0.0.1', r));
 
-forget();
 await quit();
 const stack = await startStack({ port: PORT });
 const sql = async (text, args) => (await stack.db.query(text, args)).rows;
@@ -214,6 +241,39 @@ try {
   await step('the local bridge works in local mode', async () => {
     const r = bridge('From a local tool');
     must(r.ok, r.text);
+  });
+
+  // ---- both transitions, as a user makes them: the restarted app itself, not one started by this test ----------
+  const intoCloud = async () => {
+    await nav('Settings');
+    await restartInto('Use the cloud…', 'cloud');
+    await sees('Sign in to Nudge');
+    noDatabase();
+    must(!(await mac('return text()')).includes('Only on this Mac\n'), 'local tasks shown');
+  };
+  const intoLocal = async () => {
+    await restartInto('Use this Mac only…', 'local');
+    await nav('Daily Tasks');
+    await sees('Only on this Mac');
+    must(openFiles().some((f) => f.startsWith(data) && f.endsWith('daybook.db')), 'SQLite not open');
+  };
+  await vital('local to cloud to local, twice: each restart lands in the chosen mode, and the local tasks are back', async () => {
+    for (let round = 0; round < 2; round++) {
+      await intoCloud();
+      await intoLocal();
+    }
+  });
+  await vital('a choice the app may not read opens the cloud side, says so, and can be made again', async () => {
+    await quit();
+    chmodSync(modeFile, 0o000);
+    await launch();
+    must((await mac('return window.__NUDGE_MODE__')) === 'cloud', 'fell back to local');
+    await sees('couldn’t read whether to use the cloud or this Mac');
+    noDatabase();
+    await intoLocal();
+    must(!(await mac('return text()')).includes('couldn’t read'), 'still reported');
+    await quit();
+    await launch();
   });
 
   // ---- into cloud mode ----------------------------------------------------------------------------
@@ -434,14 +494,13 @@ try {
     must(JSON.stringify(databases()) === JSON.stringify(localDatabases), 'changed');
   });
   await step('a damaged mode file ends at the sign-in side, not in local tasks', async () => {
-    const file = join(data, 'storage-mode.json');
-    const good = readFileSync(file, 'utf8');
-    writeFileSync(file, '{"mode":');
+    const good = readFileSync(modeFile, 'utf8');
+    writeFileSync(modeFile, '{"mode":');
     await launch();
     must((await mac('return window.__NUDGE_MODE__')) === 'cloud', 'fell back to local');
     noDatabase();
     await quit();
-    writeFileSync(file, good);
+    writeFileSync(modeFile, good);
     await launch();
   });
   await step('switching back shows this Mac’s own tasks and none from the cloud', async () => {

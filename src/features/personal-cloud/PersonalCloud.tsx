@@ -9,7 +9,7 @@ import { configureCloud, listIdentities, readAccess, setAccess } from '@/data/ho
 import { createSupabaseRepositories, userPreferences } from '@/data/repositories/supabase';
 import { StorageSwitch } from '@/features/settings/StorageSettings';
 import { allowCloudNotifications, clearCloudNotifications, onCloudCheck } from '@/platform/background';
-import { isMacCloud } from '@/platform/runtime';
+import { isMacCloud, macModeUnreadable } from '@/platform/runtime';
 import { useAccountStore } from '@/stores/accountStore';
 
 const client = configureCloud();
@@ -46,7 +46,11 @@ function Narrow({ children }: { children: ReactNode }) {
           {children}
           {isMacCloud ? (
             <div className="mt-4 flex flex-col items-start gap-3 border-t border-line pt-4 text-[13px] text-muted">
-              <span>Nudge is set to use the cloud on this Mac. The tasks kept on this Mac are separate and unchanged.</span>
+              <span role={macModeUnreadable ? 'alert' : undefined}>
+                {macModeUnreadable
+                  ? 'Nudge couldn’t read whether to use the cloud or this Mac, so it opened the cloud. The tasks kept on this Mac are unchanged. Choose “Use this Mac only” to see them.'
+                  : 'Nudge is set to use the cloud on this Mac. The tasks kept on this Mac are separate and unchanged.'}
+              </span>
               <StorageSwitch to="local" />
             </div>
           ) : null}

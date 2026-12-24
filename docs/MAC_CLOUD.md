@@ -11,7 +11,7 @@ The Mac app keeps its data in one of two places. You choose in **Settings, Where
 | Images | Files in the app's folder | In the cloud, up to 5 MB each |
 
 - Switching restarts Nudge. Nothing is copied, uploaded or deleted, in either direction. While one is in use, the other's tasks are not shown and its reminders do not notify.
-- Cloud mode never uses the SQLite files: they are not opened. Signed out means the sign-in screen; no network means an error and a retry. A missing mode file means local; a damaged one means cloud, so a fault ends at the sign-in screen.
+- Cloud mode never uses the SQLite files: they are not opened. Signed out means the sign-in screen; no network means an error and a retry. A missing mode file means local; one that is damaged, or that macOS will not let Nudge read, means cloud, so a fault ends at the sign-in screen. That screen says so, and “Use this Mac only” makes the choice again.
 - Changes from elsewhere arrive within 15 seconds while the window is visible, and about once a minute while it is hidden. There is no offline editing.
 - Signing out clears reminders and Notification Center at once, also offline. If access to a space is taken away, its reminders go at the next check.
 - A build needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` when it is made. Without them it offers local mode only.
@@ -25,7 +25,7 @@ The Mac app keeps its data in one of two places. You choose in **Settings, Where
 
 ## Tests
 
-`npm run test:native` runs the real app next to the web app in Chrome, both on a throwaway Postgres. It uses a separate build with its own app id, `com.daybook.app.cloudtest`, and deletes only that build's folders. Use `npm run test:native -- --build` after changing the app. That build prints notifications instead of showing them.
+`npm run test:native` runs the real app next to the web app in Chrome, both on a throwaway Postgres. It uses a separate build with its own app id, `com.daybook.app.cloudtest`, in a home folder of its own under `/private/tmp`, deleted afterwards. It rebuilds that app unless the bundle is of the current commit, and prints the commit and the bundle's checksum. That build prints notifications instead of showing them.
 
 # Moving two Macs' existing tasks: dry-run plan
 

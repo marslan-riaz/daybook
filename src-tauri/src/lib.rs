@@ -469,7 +469,8 @@ pub fn run() {
             let handle = app.handle().clone();
             let config_dir = handle.path().app_config_dir()?;
             let mode_file = config_dir.join("storage-mode.json");
-            let mode = mode::read(&mode_file);
+            let choice = mode::read_checked(&mode_file);
+            let mode = choice.unwrap_or(StorageMode::Cloud);
             let cloud = mode == StorageMode::Cloud;
             app.manage(Storage { mode, path: mode_file });
             // Loaded for local mode only: in cloud mode nothing can open this Mac's databases.
@@ -513,8 +514,10 @@ pub fn run() {
             let window = handle.config().app.windows.first().cloned().ok_or("No window is configured")?;
             let mut page = WebviewWindowBuilder::from_config(&handle, &window)?
                 .initialization_script(format!(
-                    "Object.defineProperty(window, '__NUDGE_MODE__', {{ value: '{}' }});",
-                    mode.as_str()
+                    "Object.defineProperty(window, '__NUDGE_MODE__', {{ value: '{}' }});\
+                     Object.defineProperty(window, '__NUDGE_MODE_UNREADABLE__', {{ value: {} }});",
+                    mode.as_str(),
+                    choice.is_none()
                 ));
             // macOS stops the page of a hidden window after a few seconds. In cloud mode it must go
             // on, to notice lost access and drop its reminders (macOS 14 and later).

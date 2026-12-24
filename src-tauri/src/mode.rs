@@ -38,11 +38,12 @@ struct ModeFile {
 
 /// No file: never switched, so local. A file that cannot be read or understood counts as cloud:
 /// someone who chose the cloud must see its sign-in screen, never quietly this Mac's tasks.
-pub fn read(path: &Path) -> StorageMode {
+/// That is None here, so the page can also say why.
+pub fn read_checked(path: &Path) -> Option<StorageMode> {
     match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str::<ModeFile>(&text).map_or(StorageMode::Cloud, |file| file.mode),
-        Err(error) if error.kind() == ErrorKind::NotFound => StorageMode::Local,
-        Err(_) => StorageMode::Cloud,
+        Ok(text) => serde_json::from_str::<ModeFile>(&text).ok().map(|file| file.mode),
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(StorageMode::Local),
+        Err(_) => None,
     }
 }
 
@@ -78,6 +79,11 @@ pub fn require_local<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The mode the app starts in (lib.rs).
+    fn read(path: &Path) -> StorageMode {
+        read_checked(path).unwrap_or(StorageMode::Cloud)
+    }
+
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nudge-mode-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -107,6 +113,19 @@ mod tests {
         fs::remove_file(&path).unwrap();
         fs::create_dir(&path).unwrap();
         assert_eq!(read(&path), StorageMode::Cloud);
+        assert_eq!(read_checked(&path), None);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_choice_macos_will_not_let_us_read_is_reported_and_can_be_made_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = temp("denied");
+        write(&path, StorageMode::Local).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!((read_checked(&path), read(&path)), (None, StorageMode::Cloud));
+        write(&path, StorageMode::Local).unwrap();
+        assert_eq!(read_checked(&path), Some(StorageMode::Local));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

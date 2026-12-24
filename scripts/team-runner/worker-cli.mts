@@ -16,6 +16,8 @@ interface LocalConfig extends Config {
 try {
   const [, , configFile, flag, requestId] = process.argv;
   if(!configFile||flag!=='--live-once')throw new Error('Usage: node worker-cli.mts <local-config.json> --live-once [approved-request-uuid]. Live requires explicit local opt-in.');
+  // Source review HOLD: do not permit real activation before verified process isolation.
+  throw new Error('Live activation is disabled pending verified runner isolation and authorization hardening.');
   const config=JSON.parse(await readFile(configFile,'utf8')) as LocalConfig;
   if(!config.allowLive||!config.expectedProjectRef||config.endpoint!=='https://'+config.expectedProjectRef+'.supabase.co'||!/^sb_publishable_[\w-]+$/.test(config.publishableKey)||!config.runnerEmail||config.keychainService!=='NudgeTeamRunner')throw new Error('Live endpoint or protected runner configuration is missing; refusing to run.');
   if(process.platform!=='darwin')throw new Error('The pilot live credential adapter currently supports macOS Keychain only.');

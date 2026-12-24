@@ -20,6 +20,7 @@ export interface WorkerOptions { isolation: IsolationBackend }
 export interface Outcome { status: string; claimed?: boolean; replayed?: boolean; requestId?: string; testedRevision?: string | null; reason?: string }
 interface Claim { leaseToken: string; leaseUntil: string; request: Request }
 interface Receipt { requestId: string; leaseToken: string; status: 'verified' | 'failed' | 'blocked'; evidence: Record<string, unknown>; testedRevision: string | null }
+type Attempt = { outcome: Outcome; ran: boolean };
 type Folder = 'claims' | 'outbox' | 'delivered' | 'quarantine';
 interface Context { client: RpcClient; config: Config; isolation: IsolationBackend; file(folder: Folder, id: string): string }
 
@@ -122,26 +123,30 @@ async function settle(ctx: Context, claim: Claim, result: Result): Promise<Outco
   return deliver(ctx, requestId);
 }
 
-async function execute(ctx: Context, claim: Claim): Promise<Outcome> {
+async function execute(ctx: Context, claim: Claim): Promise<Attempt> {
   const { requestId } = claim.request;
+  // An authorized execution consumes the invocation budget even if delivery is later refused.
+  let authorized = false;
   const authorize = async (neededSeconds: number): Promise<Permission> => {
     const reply = await rpc(ctx.client, 'nudge_runner_begin', { p_request: requestId, p_lease: claim.leaseToken, p_needed_seconds: neededSeconds });
     if (reply?.permitted !== true) return { permitted: false, reason: typeof reply?.reason === 'string' ? reply.reason : 'refused' };
     if (!validRequest(reply.request) || requestDigest(reply.request) !== requestDigest(claim.request)) return { permitted: false, reason: 'request_mismatch' };
+    authorized = true;
     return { permitted: true };
   };
   try {
     const { result } = await verify(ctx.config, claim.request, { isolation: ctx.isolation, authorize });
-    return await settle(ctx, claim, result);
+    const outcome = await settle(ctx, claim, result);
+    return { outcome, ran: authorized || outcome.claimed !== false };
   } catch (e) {
     // Another process on this machine got there first; it owns the result.
-    if (e instanceof RunUnfinished) return { status: 'running', claimed: false, requestId };
+    if (e instanceof RunUnfinished) return { outcome: { status: 'running', claimed: false, requestId }, ran: false };
     throw e;
   }
 }
 
 /** Continues a claim left by an earlier call. `ran` says whether this used the call's one job. */
-async function recover(ctx: Context, requestId: string): Promise<{ outcome: Outcome; ran: boolean }> {
+async function recover(ctx: Context, requestId: string): Promise<Attempt> {
   let claim: Claim | null = null;
   let prior: Result | 'none' | 'unfinished' = 'none';
   try {
@@ -153,13 +158,12 @@ async function recover(ctx: Context, requestId: string): Promise<{ outcome: Outc
   if (Date.parse(claim.leaseUntil) <= Date.now()) return { outcome: await quarantine(ctx, requestId, 'Lease expired; owner review required.'), ran: false };
   // Interrupted, or running in another process right now. Left alone until the lease ends.
   if (prior === 'unfinished') return { outcome: { status: 'running', claimed: false, requestId, reason: 'Started earlier without a result; it will not be repeated.' }, ran: false };
-  const outcome = await execute(ctx, claim);
-  return { outcome, ran: outcome.claimed !== false };
+  return execute(ctx, claim);
 }
 
-async function claimAndRun(ctx: Context, requestId: string): Promise<Outcome> {
+async function claimAndRun(ctx: Context, requestId: string): Promise<Attempt> {
   const data = await rpc(ctx.client, 'nudge_runner_claim', { p_request: requestId });
-  if (data?.claimed !== true) return { status: String(data?.status ?? 'blocked'), claimed: false, requestId };
+  if (data?.claimed !== true) return { outcome: { status: String(data?.status ?? 'blocked'), claimed: false, requestId }, ran: false };
   const claim = parseClaim(data, requestId);
   if (!claim) throw new Error('Malformed server approval.');
   await writeJson(ctx.file('claims', requestId), claim);
@@ -175,7 +179,7 @@ export async function runApprovedOnce(client: RpcClient, requestId: string, conf
   if (held) return { status: 'blocked', claimed: false, requestId, reason: held.reason };
   if ((await waiting(ctx, 'outbox')).includes(requestId)) return deliver(ctx, requestId);
   if ((await waiting(ctx, 'claims')).includes(requestId)) return (await recover(ctx, requestId)).outcome;
-  return claimAndRun(ctx, requestId);
+  return (await claimAndRun(ctx, requestId)).outcome;
 }
 
 export async function runNextApproved(client: RpcClient, config: Config, options: WorkerOptions): Promise<Outcome> {
@@ -197,8 +201,9 @@ export async function runNextApproved(client: RpcClient, config: Config, options
     if (!isUuid(id)) throw new Error('Malformed server reply.');
     if (seen.has(id)) break;
     seen.add(id);
-    last = await claimAndRun(ctx, id);
-    if (last.claimed !== false) return last;
+    const { outcome, ran } = await claimAndRun(ctx, id);
+    last = outcome;
+    if (ran) return outcome;
   }
   return last ?? { status: 'waiting', claimed: false };
 }

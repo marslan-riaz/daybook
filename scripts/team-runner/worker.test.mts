@@ -180,3 +180,33 @@ test('when the permission reply is lost the job is reported blocked, not run', a
   assert.equal(s.runs(), 0);
   assert.equal(s.jobs.get(s.ids[0])!.status, 'blocked');
 });
+
+// Independent reviewer regression: refusal of a receipt must not reset the one-job budget.
+test('review: receipt refusal after an executed job does not permit a second job in the same call', async () => {
+  const s = await scenario(2);
+  s.server.hook = (name, id) => {
+    if (name === 'finish' && id === s.ids[0]) s.jobs.get(id)!.refuse = 'not_authorized';
+    return undefined;
+  };
+  const outcome = await s.next();
+  assert.equal(s.runs(), 1, 'one invocation may execute at most one job');
+  assert.equal(outcome.status, 'blocked');
+  assert.equal(outcome.requestId, s.ids[0]);
+  assert.equal(s.jobs.get(s.ids[1])!.status, 'queued');
+});
+
+test('review: refusal of a recovered claim result also uses the one-job budget', async () => {
+  const s = await scenario(2);
+  await s.leave(s.ids[0], s.claim(s.ids[0]));
+  s.server.hook = (name, id) => {
+    if (name === 'finish' && id === s.ids[0]) s.jobs.get(id)!.refuse = 'not_authorized';
+    return undefined;
+  };
+  const first = await s.next();
+  assert.equal(first.status, 'blocked');
+  assert.equal(first.requestId, s.ids[0]);
+  assert.equal(s.runs(), 1);
+  assert.equal(s.jobs.get(s.ids[1])!.status, 'queued');
+  assert.equal((await s.next()).requestId, s.ids[1]);
+  assert.equal(s.runs(), 2);
+});

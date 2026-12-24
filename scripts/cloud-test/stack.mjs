@@ -87,7 +87,8 @@ export async function startStack({ pilotOnly = false, port = 0 } = {}) {
   };
   const gateway = http.createServer(async (req, res) => {
     const chunks = [];
-    for await (const c of req) chunks.push(c);
+    // Cut off when an app is stopped or its page reloads.
+    try { for await (const c of req) chunks.push(c); } catch { return; }
     const body = Buffer.concat(chunks);
     const cors = {
       'access-control-allow-origin': '*', 'access-control-allow-methods': '*',

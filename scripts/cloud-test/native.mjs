@@ -84,14 +84,19 @@ const driver = http.createServer(async (req, res) => {
   if (url.pathname === '/next') {
     const from = url.searchParams.get('page');
     if (ended.has(from)) return res.writeHead(410, headers).end('null');
-    if (page && page !== from) ended.add(page);
+    if (page && page !== from) {
+      ended.add(page);
+      // The old page took these with it.
+      for (const [id, answer] of waiting) if (!queue.some((q) => q.id === id)) answer({ id, error: 'the page was replaced before it answered' });
+    }
     page = from;
     for (let i = 0; i < 20 && !queue.length; i++) await sleep(50);
     if (req.socket.destroyed || page !== from) return res.end();
     return res.writeHead(200, headers).end(JSON.stringify(queue.shift() ?? null));
   }
   let body = '';
-  for await (const c of req) body += c;
+  // Cut off when the app is stopped or its page reloads.
+  try { for await (const c of req) body += c; } catch { return; }
   const reply = JSON.parse(body);
   waiting.get(reply.id)?.(reply);
   res.writeHead(200, headers).end('{}');
@@ -118,7 +123,17 @@ async function mac(code, ms = 12_000) {
     queue.push(step);
   });
 }
-const sees = (text, ms = 8000) => until(`Mac shows "${text}"`, () => mac(`return text().includes(${JSON.stringify(text)})`), ms);
+/** A click that makes the page load again: its answer may be lost with the page, so wait for the next page. */
+async function macLeaves(code) {
+  const before = page;
+  await mac(code).catch((e) => { if (!/page was replaced/.test(e.message)) throw e; });
+  await until('the page to load again', () => page && page !== before);
+}
+const sees = async (text, ms = 8000) => {
+  try { return await until(`Mac shows "${text}"`, () => mac(`return text().includes(${JSON.stringify(text)})`), ms); } catch (e) {
+    throw new Error(`${e.message} | it shows: ${await mac('return text().replace(/\\s+/g, " ").slice(-400)').catch(String)}`);
+  }
+};
 /** The once-a-minute check of the native side, now. */
 const check = () => mac(`await invoke('plugin:event|emit', { event: 'cloud-check', payload: null }); await new Promise((r) => setTimeout(r, 400));`);
 const nav = (name) => mac(`(await wait('menu ${name}', () => [...document.querySelectorAll('nav button')].find((b) => shown(b) && b.innerText.trim().startsWith('${name}')))).click(); await new Promise((r) => setTimeout(r, 250));`);
@@ -150,7 +165,7 @@ const modeFile = join(data, 'storage-mode.json');
 /** Presses the switch and waits for the app that macOS restarted: another process, in the mode asked for. */
 async function restartInto(button, to) {
   const [before, [pid]] = [page, pids()];
-  await mac(`await click('${button}'); (await wait('restart', () => named('button', 'Restart Nudge'))).click();`);
+  await macLeaves(`await click('${button}'); (await wait('restart', () => named('button', 'Restart Nudge'))).click();`);
   await until('the restarted app', () => page && page !== before, 15_000);
   const saved = readFileSync(modeFile, 'utf8');
   must(saved === `{"mode":"${to}"}`, `saved ${saved}`);
@@ -442,8 +457,7 @@ try {
     const from = output.length;
     // Without the sign-in server: this Mac is signed out all the same.
     stack.control.authDown = true;
-    // The page reloads, so it answers before it clicks.
-    await mac(`const b = await wait('Sign out', () => named('button', 'Sign out')); setTimeout(() => b.click(), 50);`);
+    await macLeaves(`await click('Sign out');`);
     await sees('Sign in to Nudge');
     must((await alerts()) === 0, 'alerts left');
     must(output.slice(from).includes('notifications removed'), 'Notification Center not cleared');

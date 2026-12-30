@@ -11,13 +11,16 @@ interface DialogContentProps {
   description?: string;
   children: ReactNode;
   className?: string;
+  /** Call `preventDefault` to choose where focus goes on close. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function DialogContent({ title, description, children, className }: DialogContentProps) {
+export function DialogContent({ title, description, children, className, onCloseAutoFocus }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-text/30 backdrop-blur-[1px]" />
       <DialogPrimitive.Content
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           'fixed top-1/2 left-1/2 z-50 flex max-h-[92vh] w-[min(700px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-[10px] border border-line bg-panel p-7 shadow-[0_24px_60px_-12px_oklch(20%_0.02_40/0.35)]',
           className,

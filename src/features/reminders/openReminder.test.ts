@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRepositories } from '@/data';
 import { sentLabelFor } from '@/domain/reminders';
 import { shiftDateKey, todayKey } from '@/domain/time';
@@ -43,11 +43,31 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text || b.getAttribute('aria-label') === text)!;
 const titleButton = (title: string) => button(row(title), title);
 
+/** Lets timers run, including the one in which a closing dialog moves focus. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A mouse or touch press: pointerdown, then a click with a press count (`detail`). */
 const click = async (element: Element) => {
   await act(async () => {
     element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    (element as HTMLElement).click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await tick();
+  });
+};
+
+/** What the browser sends for Enter or Space on a button: a click with no press behind it. */
+const activate = async (element: HTMLElement) => {
+  await act(async () => {
+    element.focus();
+    element.click();
+    await tick();
+  });
+};
+
+const escape = async () => {
+  await act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
   });
 };
 
@@ -55,6 +75,9 @@ const field = (name: string) => {
   const label = [...dialog()!.querySelectorAll('label')].find((l) => l.textContent?.startsWith(name))!;
   return label.querySelector<HTMLInputElement>('input, textarea, select')!;
 };
+
+/** The dialog moves focus on a timer after it has gone, so wait for it rather than count ticks. */
+const focusReturnsTo = (title: string) => vi.waitFor(() => expect(document.activeElement).toBe(titleButton(title)));
 
 async function render(screen: () => unknown) {
   await act(async () => {
@@ -141,6 +164,47 @@ describe('opening a reminder from the Reminders screen', () => {
     expect(field('What to follow up on').value).toBe(DUE.title);
   });
 
+  it.each([DUE, UPCOMING])('only dismisses an open menu when $title is the thing pressed', async (item) => {
+    const before = stored();
+    await click(button(row(DUE.title), `More actions for ${DUE.title}`));
+    await click(titleButton(item.title));
+    expect(document.querySelector('[role=menu]')).toBeNull();
+    expect(dialog()).toBeNull();
+    expect(stored()).toBe(before);
+
+    // The next press opens it.
+    await click(titleButton(item.title));
+    expect(field('What to follow up on').value).toBe(item.title);
+  });
+
+  it('still opens from the keyboard after a press that dismissed a menu', async () => {
+    await click(button(row(DUE.title), `More actions for ${DUE.title}`));
+    await click(titleButton(DUE.title));
+    await activate(titleButton(DUE.title));
+    expect(field('What to follow up on').value).toBe(DUE.title);
+  });
+
+  it.each(['Cancel', 'Close', 'Escape'])('returns focus to the title after %s', async (way) => {
+    await activate(titleButton(UPCOMING.title));
+    expect(dialog()!.contains(document.activeElement)).toBe(true);
+    if (way === 'Escape') await escape();
+    else await click(button(dialog()!, way));
+    expect(dialog()).toBeNull();
+    await focusReturnsTo(UPCOMING.title);
+  });
+
+  it('does not send focus to an earlier title after the dialog was opened some other way', async () => {
+    await activate(titleButton(UPCOMING.title));
+    await escape();
+    await focusReturnsTo(UPCOMING.title);
+    titleButton(UPCOMING.title).blur();
+    await click(button(host, 'Add reminder'));
+    await escape();
+    expect(dialog()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).not.toBe(titleButton(UPCOMING.title));
+  });
+
   it('marks as sent and records a reply without opening the dialog', async () => {
     const before = stored();
     await click(button(row(DUE.title), sentLabelFor(DUE.type)));
@@ -185,6 +249,18 @@ describe('opening a reminder from the Reminders screen', () => {
 
 describe('the same row on the Dashboard', () => {
   beforeEach(() => render(UpcomingReminders));
+
+  it('returns focus to the Dashboard title too', async () => {
+    await activate(titleButton(UPCOMING.title));
+    await escape();
+    await focusReturnsTo(UPCOMING.title);
+  });
+
+  it('only dismisses an open menu when a title is pressed', async () => {
+    await click(button(row(DUE.title), `More actions for ${DUE.title}`));
+    await click(titleButton(UPCOMING.title));
+    expect(dialog()).toBeNull();
+  });
 
   it('opens the clicked reminder without changing it', async () => {
     const before = stored();

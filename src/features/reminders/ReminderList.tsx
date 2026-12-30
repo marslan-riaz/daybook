@@ -66,7 +66,7 @@ const ICON = 14;
 const OWN_CLICK = 'button, a, input, select, textarea, label, [role="menu"], [data-own-click]';
 
 /** The reminder's title as the button that opens it (Tab, then Enter or Space). */
-function TitleButton({ title, onOpen, className }: { title: string; onOpen: () => void; className: string }) {
+function TitleButton({ title, onOpen, className }: { title: string; onOpen: (event: MouseEvent<HTMLButtonElement>) => void; className: string }) {
   return (
     <button
       type="button"
@@ -106,8 +106,14 @@ export function ReminderItem({
   const sentLabel = sentLabelFor(reminder.type);
 
   const open = () => openEdit(reminder);
-  // The rest of the row opens it too, unless the press was on a control, closed a menu or selected text.
+  // A press that only closed a menu opens nothing, on the title or anywhere else in the row.
   const dismissing = useRef(false);
+  const openFromTitle = (e: MouseEvent<HTMLButtonElement>) => {
+    // `detail` is 0 for Enter and Space, which have no press that could have closed a menu.
+    if (e.detail > 0 && dismissing.current) return;
+    openEdit(reminder, e.currentTarget);
+  };
+  // The rest of the row opens it too, unless the press was on a control, closed a menu or selected text.
   const rowProps = {
     onPointerDown: (e: PointerEvent) => {
       dismissing.current = closedAMenu(e.nativeEvent);
@@ -198,7 +204,7 @@ export function ReminderItem({
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <TitleButton
               title={reminder.title}
-              onOpen={open}
+              onOpen={openFromTitle}
               className={cn(
                 'line-clamp-2 text-[14px] leading-snug font-medium break-words',
                 finished && 'text-muted line-through decoration-line-strong',
@@ -245,7 +251,7 @@ export function ReminderItem({
         <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[calc(100%-3rem)]">
           <TitleButton
             title={reminder.title}
-            onOpen={open}
+            onOpen={openFromTitle}
             className={cn('text-[15px] font-medium break-words', finished && 'text-muted line-through decoration-line-strong')}
           />
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">

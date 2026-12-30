@@ -17,6 +17,11 @@ interface MenuProps {
 
 const WIDTH = 220;
 
+const dismissals = new WeakSet<Event>();
+
+/** Whether this press closed an open menu, so what is underneath should not also act on it. */
+export const closedAMenu = (event: Event) => dismissals.has(event);
+
 /**
  * A small dropdown menu. Rendered in a portal with fixed positioning so a
  * scrolling parent (the weekly board) cannot clip it. Closes on outside click,
@@ -44,7 +49,10 @@ export function Menu({ label, trigger, entries, triggerClassName }: MenuProps) {
     const close = () => setOpen(false);
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) close();
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
+        dismissals.add(event);
+        close();
+      }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {

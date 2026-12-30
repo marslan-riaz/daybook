@@ -28,6 +28,8 @@ interface UiState {
   addReminderFor: DateKey | null;
   /** Non-null while the reminder dialog is editing this reminder. */
   editingReminder: Reminder | null;
+  /** The control to give focus back to when that dialog closes, if it asked for that. */
+  editReminderOpener: HTMLElement | null;
   /** A reminder to scroll to and highlight on the Reminders screen (from a notification). */
   focusReminderId: string | null;
   /** The Add/Edit leave dialog: a start date for a new leave, or the leave being edited. */
@@ -40,7 +42,7 @@ interface UiState {
   closeAddTask: () => void;
   openAddReminder: (date: DateKey) => void;
   closeAddReminder: () => void;
-  openEditReminder: (reminder: Reminder) => void;
+  openEditReminder: (reminder: Reminder, opener?: HTMLElement) => void;
   closeEditReminder: () => void;
   focusReminder: (id: string | null) => void;
   openLeaveDialog: (target: { date: DateKey } | { leave: Leave }) => void;
@@ -52,6 +54,7 @@ export const useUiStore = create<UiState>((set) => ({
   addTaskFor: null,
   addReminderFor: null,
   editingReminder: null,
+  editReminderOpener: null,
   focusReminderId: null,
   leaveDialog: null,
   searchOpen: false,
@@ -62,7 +65,7 @@ export const useUiStore = create<UiState>((set) => ({
   closeAddTask: () => set({ addTaskFor: null }),
   openAddReminder: (date) => set({ addReminderFor: date }),
   closeAddReminder: () => set({ addReminderFor: null }),
-  openEditReminder: (reminder) => set({ editingReminder: reminder }),
+  openEditReminder: (reminder, opener) => set({ editingReminder: reminder, editReminderOpener: opener ?? null }),
   closeEditReminder: () => set({ editingReminder: null }),
   focusReminder: (id) => set({ focusReminderId: id }),
   openLeaveDialog: (target) => set({ leaveDialog: target }),

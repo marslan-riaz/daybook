@@ -1,8 +1,8 @@
 import { AlarmClock, CalendarClock, Check, MessageSquareReply, MoreHorizontal, Pause, Pencil, Play, Repeat, RotateCcw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
-import { Menu, type MenuEntry } from '@/components/ui/menu';
+import { Menu, closedAMenu, type MenuEntry } from '@/components/ui/menu';
 import { NotesText } from '@/components/NotesText';
 import { DueBadge, Tag, TagDot } from '@/components/Tag';
 import {
@@ -62,6 +62,24 @@ type Panel = 'reschedule' | 'delete' | null;
 
 const ICON = 14;
 
+/** Clicks on these belong to the control, not to the reminder row around it. */
+const OWN_CLICK = 'button, a, input, select, textarea, label, [role="menu"], [data-own-click]';
+
+/** The reminder's title as the button that opens it (Tab, then Enter or Space). */
+function TitleButton({ title, onOpen, className }: { title: string; onOpen: (event: MouseEvent<HTMLButtonElement>) => void; className: string }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      title={title}
+      onClick={onOpen}
+      className={cn('max-w-full cursor-pointer self-start border-0 bg-transparent p-0 text-left font-[inherit] text-text hover:underline', className)}
+    >
+      {title}
+    </button>
+  );
+}
+
 export function ReminderItem({
   reminder,
   compact = false,
@@ -87,6 +105,25 @@ export function ReminderItem({
   const active = !finished && !paused;
   const sentLabel = sentLabelFor(reminder.type);
 
+  const open = () => openEdit(reminder);
+  // A press that only closed a menu opens nothing, on the title or anywhere else in the row.
+  const dismissing = useRef(false);
+  const openFromTitle = (e: MouseEvent<HTMLButtonElement>) => {
+    // `detail` is 0 for Enter and Space, which have no press that could have closed a menu.
+    if (e.detail > 0 && dismissing.current) return;
+    openEdit(reminder, e.currentTarget);
+  };
+  // The rest of the row opens it too, unless the press was on a control, closed a menu or selected text.
+  const rowProps = {
+    onPointerDown: (e: PointerEvent) => {
+      dismissing.current = closedAMenu(e.nativeEvent);
+    },
+    onClick: (e: MouseEvent) => {
+      if (dismissing.current || (e.target as Element).closest(OWN_CLICK) || window.getSelection()?.toString()) return;
+      open();
+    },
+  };
+
   const openPanel = (next: Panel) => {
     setDate(reminder.nextDueDate);
     setTime(reminder.dueTime ?? '');
@@ -108,13 +145,13 @@ export function ReminderItem({
   if (active) entries.push({ kind: 'item', label: 'Pause', icon: <Pause size={ICON} />, onSelect: () => void store.pause(reminder) });
   if (paused) entries.push({ kind: 'item', label: 'Resume', icon: <Play size={ICON} />, onSelect: () => void store.resume(reminder) });
   if (finished) entries.push({ kind: 'item', label: 'Reactivate', icon: <RotateCcw size={ICON} />, onSelect: () => void store.reactivate(reminder, today) });
-  entries.push({ kind: 'item', label: 'Edit…', icon: <Pencil size={ICON} />, onSelect: () => openEdit(reminder) });
+  entries.push({ kind: 'item', label: 'Edit…', icon: <Pencil size={ICON} />, onSelect: open });
   entries.push({ kind: 'separator' });
   entries.push({ kind: 'item', label: 'Delete…', icon: <Trash2 size={ICON} />, danger: true, onSelect: () => openPanel('delete') });
 
   const reschedulePanel =
     panel === 'reschedule' ? (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div data-own-click className="flex flex-wrap items-center gap-1.5">
         <Input type="date" aria-label="New date" className="h-8 w-[150px]" value={date} onChange={(e) => setDate(e.target.value)} />
         <Input type="time" aria-label="New time (optional)" className="h-8 w-[110px]" value={time} onChange={(e) => setTime(e.target.value)} />
         <Button size="sm" variant="primary" onClick={() => void store.reschedule(reminder, date, time || null).then((ok) => ok && setPanel(null))}>
@@ -128,7 +165,7 @@ export function ReminderItem({
 
   const deletePanel =
     panel === 'delete' ? (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div data-own-click className="flex flex-wrap items-center gap-1.5">
         <span className="text-[13px] text-muted">Delete this reminder?</span>
         <Button size="sm" onClick={() => setPanel(null)}>
           Keep
@@ -145,8 +182,9 @@ export function ReminderItem({
     return (
       <li
         id={`reminder-${reminder.id}`}
+        {...rowProps}
         className={cn(
-          'relative flex flex-col gap-1.5 border-b border-line px-2 py-2.5 transition-colors hover:bg-raised',
+          'cursor-pointer relative flex flex-col gap-1.5 border-b border-line px-2 py-2.5 transition-colors hover:bg-raised',
           highlighted && 'bg-raised',
         )}
       >
@@ -164,15 +202,14 @@ export function ReminderItem({
             </button>
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span
+            <TitleButton
               title={reminder.title}
+              onOpen={openFromTitle}
               className={cn(
                 'line-clamp-2 text-[14px] leading-snug font-medium break-words',
                 finished && 'text-muted line-through decoration-line-strong',
               )}
-            >
-              {reminder.title}
-            </span>
+            />
             {/* Wraps instead of cutting the type name off when the list is narrow (the Weekly board). */}
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted">
               <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -200,8 +237,9 @@ export function ReminderItem({
   return (
     <li
       id={`reminder-${reminder.id}`}
+      {...rowProps}
       className={cn(
-        'relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 max-md:grid-cols-[4.75rem_minmax(0,1fr)] max-md:gap-x-2 gap-y-2 border-b border-line py-3 pr-1 pl-1 transition-colors hover:bg-raised',
+        'cursor-pointer relative grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 max-md:grid-cols-[4.75rem_minmax(0,1fr)] max-md:gap-x-2 gap-y-2 border-b border-line py-3 pr-1 pl-1 transition-colors hover:bg-raised',
         highlighted && 'bg-raised',
       )}
     >
@@ -211,12 +249,11 @@ export function ReminderItem({
       </span>
       <div className="flex min-w-0 items-start gap-3 max-md:flex-wrap max-md:justify-between">
         <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[calc(100%-3rem)]">
-          <span
+          <TitleButton
             title={reminder.title}
+            onOpen={openFromTitle}
             className={cn('text-[15px] font-medium break-words', finished && 'text-muted line-through decoration-line-strong')}
-          >
-            {reminder.title}
-          </span>
+          />
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
             <Tag color={color}>{typeName}</Tag>
             {tone !== 'upcoming' ? <DueBadge tone={tone}>{dueText(reminder, tone, today, false)}</DueBadge> : null}

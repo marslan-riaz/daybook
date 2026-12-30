@@ -81,9 +81,22 @@ export function ReminderFormDialog() {
 
   const repeats = draft.repeatKind !== 'none';
 
+  const restoreFocus = (event: Event) => {
+    const opener = useUiStore.getState().editReminderOpener;
+    useUiStore.setState({ editReminderOpener: null });
+    if (!opener?.isConnected) return;
+    event.preventDefault();
+    opener.focus();
+  };
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent title={editing ? 'Edit reminder' : 'Add reminder'} description="The app only reminds you. It never sends anything." className="w-[min(560px,94vw)]">
+      <DialogContent
+        title={editing ? 'Edit reminder' : 'Add reminder'}
+        description="The app only reminds you. It never sends anything."
+        className="w-[min(560px,94vw)]"
+        onCloseAutoFocus={restoreFocus}
+      >
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
